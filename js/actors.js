@@ -1,0 +1,35 @@
+(() => {
+  'use strict';
+  const R=window.RRA,M=R.MStd,B=R.MBsc,add=R.addB,scene=R.scene;
+  function createApple(mainCol,accCol,ghost=false){
+    const root=new R.Group(),squash=new R.Group(),spin=new R.Group();root.renderOrder=2;root.add(squash);squash.add(spin);
+    const tex=R.makeTex(256,256,ctx=>{const grd=ctx.createLinearGradient(0,0,256,256);grd.addColorStop(0,mainCol);grd.addColorStop(.55,mainCol);grd.addColorStop(1,accCol);ctx.fillStyle=grd;ctx.fillRect(0,0,256,256);for(let i=0;i<42;i++){ctx.fillStyle=i%3?accCol:'#6ab04c';ctx.globalAlpha=.14;ctx.fillRect((i*6.1)%256,0,2+(i%3),256);}ctx.globalAlpha=.35;ctx.fillStyle='#fff5d6';for(let i=0;i<95;i++){ctx.beginPath();ctx.arc(Math.random()*256,30+Math.random()*196,1.2,0,Math.PI*2);ctx.fill();}});
+    const geo=new R.SphereGeometry(.73,32,26),pos=geo.attributes.position;
+    for(let i=0;i<pos.count;i++){let x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);const ny=y/.73,lobe=1+.045*Math.cos(Math.atan2(z,x)*5),taper=1.04+.11*ny-.06*ny*ny,rH=Math.hypot(x,z)/.73;pos.setXYZ(i,x*taper*lobe,y*.96+Math.exp(-rH*rH*9.5)*(ny>0?-.16*ny:-.10*ny),z*taper*lobe);}geo.computeVertexNormals();
+    const opts={roughness:.18,metalness:.06,transparent:ghost,opacity:ghost ? .58 : 1};
+    const body=add(spin,geo,new R.Material({...opts,color:mainCol,accent:accCol,map:tex,kind:'apple'}),0,0,0);body.castShadow=!ghost;
+    add(spin,new R.ConeGeometry(.11,.1,5),new R.Material({...opts,color:0x3d2312}),0,-.63,0,Math.PI);
+    add(spin,new R.CylinderGeometry(.04,.072,.4,10),new R.Material({...opts,color:0x4b2e16,roughness:.75}),.04,.72,0,0,0,-.24);
+    const leaf=new R.Group();leaf.position.set(.06,.74,.02);const leafTex=R.makeTex(64,64,ctx=>{ctx.fillStyle='#2ecc71';ctx.fillRect(0,0,64,64);ctx.strokeStyle='#a3cb38';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,32);ctx.lineTo(64,32);ctx.stroke();});const leafGeo=new R.SphereGeometry(.25,12,10);leafGeo.scale(1.55,.14,.76);add(leaf,leafGeo,new R.Material({...opts,map:leafTex,roughness:.35,color:0x2ecc71}),.22,.05,.04,.15,.2,.34);spin.add(leaf);
+    const shadowGeo=new R.CircleGeometry(.76,22);shadowGeo.rotateX(-Math.PI/2);const shadow=add(scene,shadowGeo,B(0x1a0d05,{transparent:true,opacity:ghost ? .18 : .38,side:R.DoubleSide,depthWrite:false}),0,.015,0);shadow.renderOrder=1;
+    return{root,squash,spin,leaf,shadow};
+  }
+  const player=createApple('#d62828','#fcbf49',false);scene.add(player.root);player.root.position.set(0,.66,0);
+  const rival=createApple('#2ed573','#feca57',true);rival.root.visible=rival.shadow.visible=false;scene.add(rival.root);
+  function poseForkToTarget(d,targetX,targetY){const S=1.54,shY=(3.36+2.75)*S-8,shX=d.sitX-d.side*.35,dx=Math.abs(targetX-shX)/S,dy=Math.max(.1,(shY-targetY)/S),L1=1.38,L2=2.4,dist=Math.min(L1+L2-.04,Math.max(.6,Math.hypot(dx,dy))),phi=Math.atan2(dx,dy),cosA=R.clamp((L1*L1+dist*dist-L2*L2)/(2*L1*dist),-1,1),cosB=R.clamp((L1*L1+L2*L2-dist*dist)/(2*L1*L2),-1,1);d.armR.rotation.x=-(phi+Math.acos(cosA));d.foreR.rotation.x=Math.PI-Math.acos(cosB);}
+  function spawnDiner(zPos){
+    const side=R.rnd()<.5?-1:1,plateLane=side<0?0:2,targetLane=Math.floor(R.rnd()*3),g=new R.Group();
+    const chr=M(0x8c5630,.6),csh=M(0xc0392b,.8),skin=M(0xf8c291,.5),shirt=M([0x3498db,0xe67e22,0x9b59b6,0x1abc9c][Math.floor(R.rnd()*4)],.6),pants=M(0x2c3e50,.7),met=M(0xdce3ea,.2,.85);
+    const ch=new R.Group();ch.position.set(side*7.8,0,0);add(ch,new R.BoxGeometry(4.4,.54,4.4),csh,0,-3.55,0);add(ch,new R.BoxGeometry(.52,7.4,4.4),chr,side*1.95,.05,0);[[-1.8,-1.8],[1.8,-1.8],[-1.8,1.8],[1.8,1.8]].forEach(([x,z])=>add(ch,new R.BoxGeometry(.42,4.45,.42),chr,x,-5.77,z));g.add(ch);
+    const plateX=side*2.25,plateR=1.95,pl=new R.Group();pl.position.set(plateX,.02,0);add(pl,new R.CylinderGeometry(plateR,1.48,.24,34),M(0xffffff,.2),0,.12,0);add(pl,new R.CylinderGeometry(1.62,1.62,.03,30),M(0xf1f2f6,.3),0,.245,0);add(pl,new R.SphereGeometry(.75,14,12),M(0xe17055),-.4,.44,.2);add(pl,new R.SphereGeometry(.62,14,12),M(0xffeaa7),.5,.38,-.22);add(pl,new R.SphereGeometry(.34,10,10),M(0x2ecc71),.1,.4,.54);g.add(pl);
+    const aimX=R.LANES[targetLane],aim=new R.Mesh(new R.RingGeometry(.32,.92,24),B(0xff4757,{side:R.DoubleSide,transparent:true,opacity:.74}));aim.rotation.x=-Math.PI/2;aim.position.set(aimX,.03,0);aim.visible=false;g.add(aim);
+    const person=new R.Group(),standX=side*12.6,sitX=side*7.45;person.position.set(standX,-8,-4);person.rotation.y=side<0?Math.PI/2:-Math.PI/2;person.scale.setScalar(1.54);
+    const hips=new R.Group();hips.position.set(0,3.3,0);person.add(hips);const torso=new R.Group();hips.add(torso);add(torso,new R.BoxGeometry(1.85,3.05,1.12),shirt,0,1.58,0);
+    const head=new R.Group();head.position.set(0,3.45,0);torso.add(head);add(head,new R.SphereGeometry(.68,18,16),skin,0,.4,0);add(head,new R.SphereGeometry(.7,16,12,0,Math.PI*2,0,Math.PI*.55),M(0x4b2e16),0,.46,-.05);
+    const legs=[-.48,.48].map(x=>{const t=new R.Group();t.position.set(x,-.05,0);hips.add(t);add(t,new R.CylinderGeometry(.3,.25,2.05,10),pants,0,-.98,0);const k=new R.Group();k.position.set(0,-1.98,0);t.add(k);add(k,new R.CylinderGeometry(.24,.2,2.25,10),pants,0,-1.1,0);return{thigh:t,knee:k};});
+    const armL=new R.Group();armL.position.set(-1.14,2.75,0);torso.add(armL);add(armL,new R.CylinderGeometry(.22,.18,1.45,10),shirt,0,-.7,0);const armR=new R.Group();armR.position.set(.35,2.75,0);torso.add(armR);add(armR,new R.CylinderGeometry(.21,.17,1.38,10),shirt,0,-.69,0);const foreR=new R.Group();foreR.position.set(0,-1.38,0);armR.add(foreR);add(foreR,new R.CylinderGeometry(.17,.14,1.28,10),skin,0,-.64,0);
+    const fork=new R.Group();fork.position.set(0,-1.28,0);foreR.add(fork);add(fork,new R.CylinderGeometry(.052,.038,.54,8),M(0x57606f,.4),0,-.22,0);add(fork,new R.CylinderGeometry(.024,.03,.3,8),met,0,-.62,0);add(fork,new R.BoxGeometry(.3,.075,.04),met,0,-.8,0);[-.12,-.04,.04,.12].forEach(x=>add(fork,new R.BoxGeometry(.024,.3,.024),met,x,-.97,0));const forkTip=new R.Object3D();forkTip.position.set(0,-1.12,0);fork.add(forkTip);
+    g.add(person);g.position.z=zPos;scene.add(g);const d={mesh:g,person,hips,torso,head,legs,armL,armR,foreR,forkTip,aim,side,plateLane,plateX,plateR,targetLane,aimX,standX,sitX,z:zPos,sitT:0,willMiss:R.rnd()<.85,hitDone:false};R.world.diners.push(d);return{plateLane,targetLane};
+  }
+  R.actors={player,rival,createApple,poseForkToTarget,spawnDiner};
+})();

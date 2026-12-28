@@ -1,0 +1,24 @@
+.menu-panel{position:relative}
+.brand-mark{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:13px}
+.brand-mark img{width:55px;height:55px;display:block}
+.brand-mark span,.result-mark{font-size:13px;font-weight:850;letter-spacing:2px;color:#ff858d;border:1px solid rgba(255,71,87,.4);background:rgba(255,71,87,.1);border-radius:8px;padding:6px 8px;line-height:1}
+h1{font-size:29px;line-height:1.08;letter-spacing:-.7px;font-weight:850;margin-bottom:10px;color:#fff}
+h1 span{color:#ff6572}
+.controls-note{font-size:11px;line-height:1.55;color:var(--mut);margin-top:13px}
+.controls-note strong{color:#e4eaf1;font-weight:750}
+.mobile-controls{display:none}
+.menu-footer{margin-top:17px;font-size:10px;letter-spacing:1px;color:#77879b;text-transform:uppercase}
+.p2p-box{text-align:left;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.step{display:block;font-size:11px;font-weight:750;color:var(--sec);margin-bottom:5px;text-transform:uppercase;letter-spacing:.3px}
+textarea{width:100%;height:66px;min-height:54px;background:#101722;border:1px solid rgba(255,255,255,.19);border-radius:9px;color:#8ff2b3;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;line-height:1.35;padding:8px;resize:vertical;margin-bottom:7px;user-select:text;-webkit-user-select:text}
+textarea::placeholder{color:#6f8198}
+.row{display:flex;gap:8px;margin-bottom:7px}
+.row .btn{flex:1;min-width:0}
+.stat{font-size:12px;font-weight:650;line-height:1.4;padding:8px 10px;border-radius:9px;background:rgba(255,255,255,.07);margin-bottom:10px;color:#f6d66e;text-align:center}
+.back-btn{margin-top:7px;margin-bottom:0}
+.result-mark{display:inline-block;margin-bottom:14px}
+.gameover-panel h2{font-size:25px;line-height:1.15;margin-bottom:10px}
+.result-box{margin:0 0 16px;padding:13px;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:13px}
+.result-score{font-size:35px;font-weight:850;line-height:1.15;color:#fff}
+.result-score small{font-size:17px;color:var(--mut);font-weight:650}
+#final-p2p-summary{font-size:13px;margin-top:5px;color:var(--sec);line-height:1.4}

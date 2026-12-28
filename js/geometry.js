@@ -1,0 +1,35 @@
+(() => {
+  'use strict';
+  const R=window.RRA;
+  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+  const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  const norm=a=>{const n=Math.hypot(...a)||1;return[a[0]/n,a[1]/n,a[2]/n];};
+  class Geometry{
+    constructor(){this.vertices=[];this.faces=[];this.uvs=[];this.attributes={position:{get count(){return this.owner.vertices.length;},owner:this,getX(i){return this.owner.vertices[i][0];},getY(i){return this.owner.vertices[i][1];},getZ(i){return this.owner.vertices[i][2];},setXYZ(i,x,y,z){this.owner.vertices[i]=[x,y,z];}}};}
+    vertex(x,y,z,u=0,v=0){const i=this.vertices.length;this.vertices.push([x,y,z]);this.uvs.push([u,v]);return i;}
+    face(indices,uv=null){this.faces.push({i:indices,uv:uv||indices.map(i=>this.uvs[i])});}
+    computeVertexNormals(){for(const f of this.faces){const a=this.vertices[f.i[0]],b=this.vertices[f.i[1]],c=this.vertices[f.i[2]];f.normal=norm(cross(sub(b,a),sub(c,a)));}return this;}
+    orientOutward(center=[0,0,0]){for(const f of this.faces){const p=f.i.reduce((a,i)=>[a[0]+this.vertices[i][0]/f.i.length,a[1]+this.vertices[i][1]/f.i.length,a[2]+this.vertices[i][2]/f.i.length],[0,0,0]);const n=cross(sub(this.vertices[f.i[1]],this.vertices[f.i[0]]),sub(this.vertices[f.i[2]],this.vertices[f.i[0]]));if(dot(n,sub(p,center))<0){f.i.reverse();f.uv.reverse();}}return this;}
+    scale(x,y,z){for(const v of this.vertices){v[0]*=x;v[1]*=y;v[2]*=z;}return this.computeVertexNormals();}
+    rotateX(a){const c=Math.cos(a),s=Math.sin(a);for(const v of this.vertices){const y=v[1],z=v[2];v[1]=y*c-z*s;v[2]=y*s+z*c;}return this.computeVertexNormals();}
+    rotateZ(a){const c=Math.cos(a),s=Math.sin(a);for(const v of this.vertices){const x=v[0],y=v[1];v[0]=x*c-y*s;v[1]=x*s+y*c;}return this.computeVertexNormals();}
+  }
+  class BoxGeometry extends Geometry{
+    constructor(w=1,h=1,d=1){super();const x=w/2,y=h/2,z=d/2;const faces=[[[[-x,-y,z],[x,-y,z],[x,y,z],[-x,y,z]]],[[[x,-y,-z],[-x,-y,-z],[-x,y,-z],[x,y,-z]]],[[[-x,y,z],[x,y,z],[x,y,-z],[-x,y,-z]]],[[[-x,-y,-z],[x,-y,-z],[x,-y,z],[-x,-y,z]]],[[[x,-y,z],[x,-y,-z],[x,y,-z],[x,y,z]]],[[[-x,-y,-z],[-x,-y,z],[-x,y,z],[-x,y,-z]]]];for(const [points] of faces){const ids=points.map((p,i)=>this.vertex(...p,...[[0,0],[1,0],[1,1],[0,1]][i]));this.face(ids);}this.computeVertexNormals();}
+  }
+  class PlaneGeometry extends Geometry{constructor(w=1,h=1){super();const x=w/2,y=h/2;const ids=[this.vertex(-x,y,0,0,0),this.vertex(x,y,0,1,0),this.vertex(x,-y,0,1,1),this.vertex(-x,-y,0,0,1)];this.face(ids);this.computeVertexNormals();}}
+  class SphereGeometry extends Geometry{
+    constructor(radius=1,width=16,height=12,phiStart=0,phiLength=Math.PI*2,thetaStart=0,thetaLength=Math.PI){super();width=Math.max(3,Math.min(width,36));height=Math.max(2,Math.min(height,28));const grid=[];for(let iy=0;iy<=height;iy++){const row=[],v=iy/height,theta=thetaStart+v*thetaLength;for(let ix=0;ix<=width;ix++){const u=ix/width,phi=phiStart+u*phiLength;row.push(this.vertex(-radius*Math.cos(phi)*Math.sin(theta),radius*Math.cos(theta),radius*Math.sin(phi)*Math.sin(theta),u,v));}grid.push(row);}for(let iy=0;iy<height;iy++)for(let ix=0;ix<width;ix++){const a=grid[iy][ix],b=grid[iy][ix+1],c=grid[iy+1][ix+1],d=grid[iy+1][ix];if(iy!==0)this.face([a,d,c,b]);else this.face([a,d,c]);if(iy===height-1&&false)this.face([a,c,b]);}this.orientOutward();this.computeVertexNormals();}
+  }
+  class CylinderGeometry extends Geometry{
+    constructor(top=1,bottom=1,height=1,segments=16,heightSegments=1,open=false,thetaStart=0,thetaLength=Math.PI*2){super();segments=Math.max(3,Math.min(segments,28));const rings=[];for(let y=0;y<=heightSegments;y++){const v=y/heightSegments,r=bottom+(top-bottom)*(1-v),row=[];for(let x=0;x<=segments;x++){const u=x/segments,a=thetaStart+u*thetaLength;row.push(this.vertex(r*Math.sin(a),height/2-v*height,r*Math.cos(a),u,v));}rings.push(row);}for(let y=0;y<heightSegments;y++)for(let x=0;x<segments;x++){const a=rings[y][x],b=rings[y][x+1],c=rings[y+1][x+1],d=rings[y+1][x];this.face([a,d,c,b]);}if(!open){if(top>0){const center=this.vertex(0,height/2,0,.5,.5);for(let i=0;i<segments;i++)this.face([center,rings[0][i+1],rings[0][i]]);}if(bottom>0){const center=this.vertex(0,-height/2,0,.5,.5);for(let i=0;i<segments;i++)this.face([center,rings[heightSegments][i],rings[heightSegments][i+1]]);}}this.orientOutward();this.computeVertexNormals();}
+  }
+  class ConeGeometry extends CylinderGeometry{constructor(r=1,h=1,segments=16,heightSegments=1,open=false,thetaStart=0,thetaLength=Math.PI*2){super(0,r,h,segments,heightSegments,open,thetaStart,thetaLength);}}
+  class CircleGeometry extends Geometry{constructor(r=1,segments=24,thetaStart=0,thetaLength=Math.PI*2){super();segments=Math.min(segments,32);const ring=[];for(let i=0;i<segments;i++){const a=thetaStart+i/segments*thetaLength;ring.push(this.vertex(r*Math.cos(a),r*Math.sin(a),0,.5+Math.cos(a)/2,.5+Math.sin(a)/2));}this.face(ring);this.computeVertexNormals();}}
+  class RingGeometry extends Geometry{constructor(inner=.5,outer=1,segments=24,thetaStart=0,thetaLength=Math.PI*2){super();segments=Math.min(segments,32);for(let i=0;i<segments;i++){const a=thetaStart+i/segments*thetaLength,b=thetaStart+(i+1)/segments*thetaLength;this.face([this.vertex(inner*Math.cos(a),inner*Math.sin(a),0,0,0),this.vertex(outer*Math.cos(a),outer*Math.sin(a),0,1,0),this.vertex(outer*Math.cos(b),outer*Math.sin(b),0,1,1),this.vertex(inner*Math.cos(b),inner*Math.sin(b),0,0,1)]);}this.computeVertexNormals();}}
+  class TorusGeometry extends Geometry{constructor(radius=1,tube=.4,radial=8,tubular=16){super();radial=Math.min(radial,12);tubular=Math.min(tubular,24);const grid=[];for(let j=0;j<=radial;j++){const v=j/radial*Math.PI*2,row=[];for(let i=0;i<=tubular;i++){const u=i/tubular*Math.PI*2;row.push(this.vertex((radius+tube*Math.cos(v))*Math.cos(u),(radius+tube*Math.cos(v))*Math.sin(u),tube*Math.sin(v),i/tubular,j/radial));}grid.push(row);}for(let j=0;j<radial;j++)for(let i=0;i<tubular;i++)this.face([grid[j][i],grid[j][i+1],grid[j+1][i+1],grid[j+1][i]]);this.computeVertexNormals();}}
+  class OctahedronGeometry extends Geometry{constructor(r=1){super();const v=[this.vertex(r,0,0),this.vertex(-r,0,0),this.vertex(0,r,0),this.vertex(0,-r,0),this.vertex(0,0,r),this.vertex(0,0,-r)];[[0,2,4],[2,1,4],[1,3,4],[3,0,4],[2,0,5],[1,2,5],[3,1,5],[0,3,5]].forEach(f=>this.face(f));this.orientOutward();this.computeVertexNormals();}}
+  Object.assign(R,{Geometry,BoxGeometry,PlaneGeometry,SphereGeometry,CylinderGeometry,ConeGeometry,CircleGeometry,RingGeometry,TorusGeometry,OctahedronGeometry,vectorCross:cross,vectorSub:sub,vectorDot:dot,vectorNorm:norm});
+  if(R.useThree)Object.assign(R,{BoxGeometry:THREE.BoxGeometry,PlaneGeometry:THREE.PlaneGeometry,SphereGeometry:THREE.SphereGeometry,CylinderGeometry:THREE.CylinderGeometry,ConeGeometry:THREE.ConeGeometry,CircleGeometry:THREE.CircleGeometry,RingGeometry:THREE.RingGeometry,TorusGeometry:THREE.TorusGeometry,OctahedronGeometry:THREE.OctahedronGeometry});
+})();
