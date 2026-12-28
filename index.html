@@ -46,22 +46,13 @@
           <div class="stat" id="p2p-status" role="status">Выбери роль</div>
           <div class="row" id="role-select"><button class="btn btn-grn btn-sm" id="btn-create-room" type="button">1. Создать</button><button class="btn btn-sec btn-sm" id="btn-join-room" type="button">2. Войти</button></div>
           <div id="host-flow" hidden>
-            <label class="step" for="host-offer-out">1. Код комнаты</label>
-            <textarea id="host-offer-out" readonly spellcheck="false" aria-label="Код комнаты"></textarea>
-            <button class="btn btn-sec btn-sm" id="copy-offer-btn" type="button">Скопировать код</button>
-            <label class="step" for="host-answer-in">2. Ответ друга</label>
-            <textarea id="host-answer-in" spellcheck="false" placeholder="Вставь ответ друга"></textarea>
-            <button class="btn btn-grn btn-sm" id="connect-answer-btn" type="button">Старт!</button>
+            <label class="step" for="room-code-out">Код комнаты — отправь другу</label>
+            <div class="row"><input id="room-code-out" class="room-code" type="text" readonly aria-label="Шестизначный код комнаты"><button class="btn btn-sec btn-sm" id="copy-room-code-btn" type="button">Копировать</button></div>
           </div>
           <div id="guest-flow" hidden>
-            <label class="step" for="guest-offer-in">1. Вставь код друга</label>
-            <textarea id="guest-offer-in" spellcheck="false" placeholder="Код комнаты"></textarea>
-            <button class="btn btn-grn btn-sm" id="gen-answer-btn" type="button">Создать ответ</button>
-            <div id="guest-answer-box" hidden>
-              <label class="step" for="guest-answer-out">2. Отправь ответ</label>
-              <textarea id="guest-answer-out" readonly spellcheck="false" aria-label="Ответ для друга"></textarea>
-              <button class="btn btn-sec btn-sm" id="copy-answer-btn" type="button">Скопировать ответ</button>
-            </div>
+            <label class="step" for="room-code-in">Шестизначный код комнаты</label>
+            <input id="room-code-in" class="room-code room-code-entry" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="123456" aria-label="Шестизначный код комнаты">
+            <button class="btn btn-grn btn-sm" id="join-room-btn" type="button">Подключиться</button>
           </div>
           <button class="btn btn-sec btn-sm back-btn" id="back-menu-btn" type="button">Назад</button>
         </div>
