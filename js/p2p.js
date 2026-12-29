@@ -39,10 +39,20 @@
     const pc=new RTCPeerConnection(rtcConfig),record={pc,tracker,offerId,channel:null,timer:null};
     peers.add(record);net.pc=pc;
     pc.onconnectionstatechange=()=>{
-      if(['failed','closed'].includes(pc.connectionState)&&record!==connectedPeer)closePeer(record);
+      if(['failed','closed'].includes(pc.connectionState)){
+        if(record===connectedPeer)disconnectPeer(record);
+        else closePeer(record);
+      }
     };
     record.timer=setTimeout(()=>{if(record!==connectedPeer)closePeer(record);},25000);
     return record;
+  }
+  function disconnectPeer(record){
+    if(record!==connectedPeer||!sessionActive)return;
+    net.active=false;net.rival.alive=false;
+    R.actors.rival.root.visible=R.actors.rival.shadow.visible=false;
+    $('rival-badge').textContent='Связь потеряна';$('rival-badge').style.background='#ff4757';
+    setStatus('Связь с соперником потеряна. Можно продолжить в одиночку.');
   }
   function connected(record,channel){
     record.channel=channel;
@@ -56,7 +66,7 @@
       R.showToast('P2P подключено напрямую!');
       if(net.host){const seed=Math.floor(Math.random()*1e9);send({type:'start',seed});R.game.startGame(true,seed);}
     };
-    channel.onclose=()=>{if(net.active){$('rival-badge').textContent='Вышел';$('rival-badge').style.background='#ff4757';}};
+    channel.onclose=()=>disconnectPeer(record);
     channel.onmessage=event=>{try{receive(JSON.parse(event.data));}catch(error){console.warn('Invalid P2P message',error);}};
   }
   function announce(tracker,offers,event){

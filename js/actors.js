@@ -3,16 +3,18 @@
   const R=window.RRA,M=R.MStd,B=R.MBsc,add=R.addB,scene=R.scene;
   function createApple(mainCol,accCol,ghost=false){
     const root=new R.Group(),squash=new R.Group(),spin=new R.Group();root.renderOrder=2;root.add(squash);squash.add(spin);
-    const tex=R.makeTex(256,256,ctx=>{const grd=ctx.createLinearGradient(0,0,256,256);grd.addColorStop(0,mainCol);grd.addColorStop(.55,mainCol);grd.addColorStop(1,accCol);ctx.fillStyle=grd;ctx.fillRect(0,0,256,256);for(let i=0;i<42;i++){ctx.fillStyle=i%3?accCol:'#6ab04c';ctx.globalAlpha=.14;ctx.fillRect((i*6.1)%256,0,2+(i%3),256);}ctx.globalAlpha=.35;ctx.fillStyle='#fff5d6';for(let i=0;i<95;i++){ctx.beginPath();ctx.arc(Math.random()*256,30+Math.random()*196,1.2,0,Math.PI*2);ctx.fill();}});
+    const makeTexture=(main,accent)=>R.makeTex(256,256,ctx=>{const grd=ctx.createLinearGradient(0,0,256,256);grd.addColorStop(0,main);grd.addColorStop(.55,main);grd.addColorStop(1,accent);ctx.fillStyle=grd;ctx.fillRect(0,0,256,256);for(let i=0;i<42;i++){ctx.fillStyle=i%3?accent:'#6ab04c';ctx.globalAlpha=.14;ctx.fillRect((i*6.1)%256,0,2+(i%3),256);}ctx.globalAlpha=.35;ctx.fillStyle='#fff5d6';for(let i=0;i<95;i++){ctx.beginPath();ctx.arc(Math.random()*256,30+Math.random()*196,1.2,0,Math.PI*2);ctx.fill();}});
+    const tex=makeTexture(mainCol,accCol);
     const geo=new R.SphereGeometry(.73,32,26),pos=geo.attributes.position;
     for(let i=0;i<pos.count;i++){let x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);const ny=y/.73,lobe=1+.045*Math.cos(Math.atan2(z,x)*5),taper=1.04+.11*ny-.06*ny*ny,rH=Math.hypot(x,z)/.73;pos.setXYZ(i,x*taper*lobe,y*.96+Math.exp(-rH*rH*9.5)*(ny>0?-.16*ny:-.10*ny),z*taper*lobe);}geo.computeVertexNormals();
     const opts={roughness:.18,metalness:.06,transparent:ghost,opacity:ghost ? .58 : 1};
     const body=add(spin,geo,new R.Material({...opts,color:mainCol,accent:accCol,map:tex,kind:'apple'}),0,0,0);body.castShadow=!ghost;
     add(spin,new R.ConeGeometry(.11,.1,5),new R.Material({...opts,color:0x3d2312}),0,-.63,0,Math.PI);
     add(spin,new R.CylinderGeometry(.04,.072,.4,10),new R.Material({...opts,color:0x4b2e16,roughness:.75}),.04,.72,0,0,0,-.24);
-    const leaf=new R.Group();leaf.position.set(.06,.74,.02);const leafTex=R.makeTex(64,64,ctx=>{ctx.fillStyle='#2ecc71';ctx.fillRect(0,0,64,64);ctx.strokeStyle='#a3cb38';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,32);ctx.lineTo(64,32);ctx.stroke();});const leafGeo=new R.SphereGeometry(.25,12,10);leafGeo.scale(1.55,.14,.76);add(leaf,leafGeo,new R.Material({...opts,map:leafTex,roughness:.35,color:0x2ecc71}),.22,.05,.04,.15,.2,.34);spin.add(leaf);
+    const leaf=new R.Group();leaf.position.set(.06,.74,.02);const leafTex=R.makeTex(64,64,ctx=>{ctx.fillStyle='#2ecc71';ctx.fillRect(0,0,64,64);ctx.strokeStyle='#a3cb38';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,32);ctx.lineTo(64,32);ctx.stroke();});const leafGeo=new R.SphereGeometry(.25,12,10);leafGeo.scale(1.55,.14,.76);const leafMesh=add(leaf,leafGeo,new R.Material({...opts,map:leafTex,roughness:.35,color:0x2ecc71}),.22,.05,.04,.15,.2,.34);spin.add(leaf);
     const shadowGeo=new R.CircleGeometry(.76,22);shadowGeo.rotateX(-Math.PI/2);const shadow=add(scene,shadowGeo,B(0x1a0d05,{transparent:true,opacity:ghost ? .18 : .38,side:R.DoubleSide,depthWrite:false}),0,.015,0);shadow.renderOrder=1;
-    return{root,squash,spin,leaf,shadow};
+    function setSkin(skin){body.material.map=makeTexture(skin.main,skin.accent);body.material.accent=skin.accent;if(R.useThree){body.material.color.set(0xffffff);body.material.needsUpdate=true;leafMesh.material.color.set(skin.leaf);}else{body.material.color=skin.main;leafMesh.material.color=skin.leaf;}}
+    return{root,squash,spin,leaf,shadow,setSkin};
   }
   const player=createApple('#d62828','#fcbf49',false);scene.add(player.root);player.root.position.set(0,.66,0);
   const rival=createApple('#2ed573','#feca57',true);rival.root.visible=rival.shadow.visible=false;scene.add(rival.root);

@@ -38,8 +38,15 @@
         <div id="main-buttons">
           <button class="btn btn-primary" id="start-offline-btn" type="button"><span class="btn-icon" aria-hidden="true">▶</span> Играть офлайн</button>
           <button class="btn btn-sec" id="open-p2p-btn" type="button"><span class="btn-icon" aria-hidden="true">⇄</span> P2P-дуэль по коду</button>
+          <button class="btn btn-sec" id="open-shop-btn" type="button">🥕 Магазин · собрано <span id="menu-carrots">0</span></button>
           <div class="controls-note desktop-controls"><strong>A / D</strong> или <strong>← / →</strong> — полосы; <strong>W / Пробел</strong> — прыжок; <strong>S / ↓</strong> — подкат.</div>
           <div class="controls-note mobile-controls"><strong>Свайпы:</strong> влево / вправо — полосы, вверх — прыжок, вниз — подкат.</div>
+        </div>
+
+        <div class="shop-box" id="shop-panel" hidden>
+          <div class="shop-heading"><h2>Магазин обликов</h2><p>Доступно: 🥕 <span id="shop-balance">0</span> · собрано всего: <span id="shop-total">0</span></p></div>
+          <div class="skin-list" id="skin-list"></div>
+          <button class="btn btn-sec btn-sm" id="shop-back-btn" type="button">Назад</button>
         </div>
 
         <div class="p2p-box" id="p2p-panel" hidden>
@@ -78,6 +85,7 @@
 
   <script defer src="vendor/three.min.js"></script>
   <script defer src="js/core.js"></script>
+  <script defer src="js/progression.js"></script>
   <script defer src="js/math.js"></script>
   <script defer src="js/geometry.js"></script>
   <script defer src="js/renderer.js"></script>

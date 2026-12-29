@@ -44,6 +44,18 @@ h1 span{color:#ff6572}
 .controls-note{font-size:11px;line-height:1.55;color:var(--mut);margin-top:13px}
 .controls-note strong{color:#e4eaf1;font-weight:750}
 .mobile-controls{display:none}
+.shop-box{text-align:left;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.shop-heading{text-align:center;margin-bottom:10px}
+.shop-heading h2{font-size:19px;margin-bottom:4px}
+.shop-heading p{font-size:11px;color:var(--mut)}
+.skin-list{display:grid;gap:7px;margin-bottom:8px}
+.skin-card{width:100%;display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:11px;background:#141c27;color:var(--txt);text-align:left}
+.skin-card[aria-pressed="true"]{border-color:var(--sec)}
+.skin-preview{width:30px;height:30px;flex:none;border-radius:50%;background:radial-gradient(circle at 32% 28%,#fff8,var(--skin-accent) 15%,var(--skin-main) 75%);box-shadow:inset -4px -5px 7px #0005}
+.skin-info{display:grid;gap:2px;flex:1}
+.skin-info strong{font-size:12px}
+.skin-info small{font-size:10px;color:var(--mut)}
+.skin-action{font-size:11px;font-weight:750;color:#ffe66d}
 .menu-footer{margin-top:17px;font-size:10px;letter-spacing:1px;color:#77879b;text-transform:uppercase}
 .p2p-box{text-align:left;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .step{display:block;font-size:11px;font-weight:750;color:var(--sec);margin-bottom:5px;text-transform:uppercase;letter-spacing:.3px}
@@ -119,8 +131,15 @@ textarea::placeholder{color:#6f8198}
         <div id="main-buttons">
           <button class="btn btn-primary" id="start-offline-btn" type="button"><span class="btn-icon" aria-hidden="true">▶</span> Играть офлайн</button>
           <button class="btn btn-sec" id="open-p2p-btn" type="button"><span class="btn-icon" aria-hidden="true">⇄</span> P2P-дуэль по коду</button>
+          <button class="btn btn-sec" id="open-shop-btn" type="button">🥕 Магазин · собрано <span id="menu-carrots">0</span></button>
           <div class="controls-note desktop-controls"><strong>A / D</strong> или <strong>← / →</strong> — полосы; <strong>W / Пробел</strong> — прыжок; <strong>S / ↓</strong> — подкат.</div>
           <div class="controls-note mobile-controls"><strong>Свайпы:</strong> влево / вправо — полосы, вверх — прыжок, вниз — подкат.</div>
+        </div>
+
+        <div class="shop-box" id="shop-panel" hidden>
+          <div class="shop-heading"><h2>Магазин обликов</h2><p>Доступно: 🥕 <span id="shop-balance">0</span> · собрано всего: <span id="shop-total">0</span></p></div>
+          <div class="skin-list" id="skin-list"></div>
+          <button class="btn btn-sec btn-sm" id="shop-back-btn" type="button">Назад</button>
         </div>
 
         <div class="p2p-box" id="p2p-panel" hidden>
@@ -195,6 +214,63 @@ textarea::placeholder{color:#6f8198}
     try{if(document.execCommand('copy')){RRA.showToast('Скопировано!');return;}}catch(_){ }
     RRA.showToast('Код выделен — скопируй вручную');
   };
+})();
+
+</script>
+  <script>
+(() => {
+  'use strict';
+  const R=window.RRA,STORAGE_KEY='rra-progression-v1';
+  const skins=[
+    {id:'red',name:'Классическое',price:0,main:'#d62828',accent:'#fcbf49',leaf:'#2ecc71'},
+    {id:'blue',name:'Черничное',price:15,main:'#3867d6',accent:'#70a1ff',leaf:'#20bf6b'},
+    {id:'gold',name:'Золотое',price:35,main:'#f9c74f',accent:'#f9844a',leaf:'#43aa8b'},
+    {id:'mint',name:'Мятное',price:60,main:'#43aa8b',accent:'#90be6d',leaf:'#f9c74f'}
+  ];
+  const known=new Set(skins.map(skin=>skin.id));
+  let warned=false;
+  const state={balance:0,totalCarrots:0,ownedSkins:['red'],equippedSkin:'red'};
+  function reportStorageError(error,action){
+    console.error(`Не удалось ${action} сохранение магазина:`,error);
+    if(!warned){warned=true;R.showToast('Не удалось сохранить прогресс магазина в этом браузере');}
+  }
+  function persist(candidate){
+    try{localStorage.setItem(STORAGE_KEY,JSON.stringify(candidate));return true;}
+    catch(error){reportStorageError(error,'обновить');return false;}
+  }
+  function apply(candidate){Object.assign(state,candidate);}
+  function load(){
+    let raw;
+    try{raw=localStorage.getItem(STORAGE_KEY);}
+    catch(error){reportStorageError(error,'прочитать');return;}
+    if(raw===null)return;
+    try{
+      const saved=JSON.parse(raw);
+      if(!saved||typeof saved!=='object'||Array.isArray(saved))throw new TypeError('Неверный формат прогресса');
+      const owned=Array.isArray(saved.ownedSkins)?[...new Set(saved.ownedSkins.filter(id=>known.has(id)))]:['red'];
+      if(!owned.includes('red'))owned.unshift('red');
+      const balance=Number.isSafeInteger(saved.balance)&&saved.balance>=0?saved.balance:0;
+      const totalCarrots=Number.isSafeInteger(saved.totalCarrots)&&saved.totalCarrots>=balance?saved.totalCarrots:balance;
+      const equippedSkin=owned.includes(saved.equippedSkin)?saved.equippedSkin:'red';
+      apply({balance,totalCarrots,ownedSkins:owned,equippedSkin});
+    }catch(error){console.error('Не удалось прочитать сохранённый прогресс магазина:',error);R.showToast('Сохранение магазина повреждено — начат новый прогресс');}
+  }
+  function addCarrot(){
+    const candidate={...state,balance:state.balance+1,totalCarrots:state.totalCarrots+1};
+    persist(candidate);apply(candidate);return state.balance;
+  }
+  function buyOrEquip(id){
+    const skin=skins.find(item=>item.id===id);
+    if(!skin)return{ok:false,reason:'unknown'};
+    if(state.ownedSkins.includes(id)){
+      const candidate={...state,equippedSkin:id};persist(candidate);apply(candidate);return{ok:true,equipped:true};
+    }
+    if(state.balance<skin.price)return{ok:false,reason:'carrots'};
+    const candidate={...state,balance:state.balance-skin.price,ownedSkins:[...state.ownedSkins,id],equippedSkin:id};
+    persist(candidate);apply(candidate);return{ok:true,equipped:true};
+  }
+  load();
+  R.progression={skins,state,addCarrot,buyOrEquip};
 })();
 
 </script>
@@ -386,16 +462,18 @@ textarea::placeholder{color:#6f8198}
   const R=window.RRA,M=R.MStd,B=R.MBsc,add=R.addB,scene=R.scene;
   function createApple(mainCol,accCol,ghost=false){
     const root=new R.Group(),squash=new R.Group(),spin=new R.Group();root.renderOrder=2;root.add(squash);squash.add(spin);
-    const tex=R.makeTex(256,256,ctx=>{const grd=ctx.createLinearGradient(0,0,256,256);grd.addColorStop(0,mainCol);grd.addColorStop(.55,mainCol);grd.addColorStop(1,accCol);ctx.fillStyle=grd;ctx.fillRect(0,0,256,256);for(let i=0;i<42;i++){ctx.fillStyle=i%3?accCol:'#6ab04c';ctx.globalAlpha=.14;ctx.fillRect((i*6.1)%256,0,2+(i%3),256);}ctx.globalAlpha=.35;ctx.fillStyle='#fff5d6';for(let i=0;i<95;i++){ctx.beginPath();ctx.arc(Math.random()*256,30+Math.random()*196,1.2,0,Math.PI*2);ctx.fill();}});
+    const makeTexture=(main,accent)=>R.makeTex(256,256,ctx=>{const grd=ctx.createLinearGradient(0,0,256,256);grd.addColorStop(0,main);grd.addColorStop(.55,main);grd.addColorStop(1,accent);ctx.fillStyle=grd;ctx.fillRect(0,0,256,256);for(let i=0;i<42;i++){ctx.fillStyle=i%3?accent:'#6ab04c';ctx.globalAlpha=.14;ctx.fillRect((i*6.1)%256,0,2+(i%3),256);}ctx.globalAlpha=.35;ctx.fillStyle='#fff5d6';for(let i=0;i<95;i++){ctx.beginPath();ctx.arc(Math.random()*256,30+Math.random()*196,1.2,0,Math.PI*2);ctx.fill();}});
+    const tex=makeTexture(mainCol,accCol);
     const geo=new R.SphereGeometry(.73,32,26),pos=geo.attributes.position;
     for(let i=0;i<pos.count;i++){let x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);const ny=y/.73,lobe=1+.045*Math.cos(Math.atan2(z,x)*5),taper=1.04+.11*ny-.06*ny*ny,rH=Math.hypot(x,z)/.73;pos.setXYZ(i,x*taper*lobe,y*.96+Math.exp(-rH*rH*9.5)*(ny>0?-.16*ny:-.10*ny),z*taper*lobe);}geo.computeVertexNormals();
     const opts={roughness:.18,metalness:.06,transparent:ghost,opacity:ghost ? .58 : 1};
     const body=add(spin,geo,new R.Material({...opts,color:mainCol,accent:accCol,map:tex,kind:'apple'}),0,0,0);body.castShadow=!ghost;
     add(spin,new R.ConeGeometry(.11,.1,5),new R.Material({...opts,color:0x3d2312}),0,-.63,0,Math.PI);
     add(spin,new R.CylinderGeometry(.04,.072,.4,10),new R.Material({...opts,color:0x4b2e16,roughness:.75}),.04,.72,0,0,0,-.24);
-    const leaf=new R.Group();leaf.position.set(.06,.74,.02);const leafTex=R.makeTex(64,64,ctx=>{ctx.fillStyle='#2ecc71';ctx.fillRect(0,0,64,64);ctx.strokeStyle='#a3cb38';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,32);ctx.lineTo(64,32);ctx.stroke();});const leafGeo=new R.SphereGeometry(.25,12,10);leafGeo.scale(1.55,.14,.76);add(leaf,leafGeo,new R.Material({...opts,map:leafTex,roughness:.35,color:0x2ecc71}),.22,.05,.04,.15,.2,.34);spin.add(leaf);
+    const leaf=new R.Group();leaf.position.set(.06,.74,.02);const leafTex=R.makeTex(64,64,ctx=>{ctx.fillStyle='#2ecc71';ctx.fillRect(0,0,64,64);ctx.strokeStyle='#a3cb38';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,32);ctx.lineTo(64,32);ctx.stroke();});const leafGeo=new R.SphereGeometry(.25,12,10);leafGeo.scale(1.55,.14,.76);const leafMesh=add(leaf,leafGeo,new R.Material({...opts,map:leafTex,roughness:.35,color:0x2ecc71}),.22,.05,.04,.15,.2,.34);spin.add(leaf);
     const shadowGeo=new R.CircleGeometry(.76,22);shadowGeo.rotateX(-Math.PI/2);const shadow=add(scene,shadowGeo,B(0x1a0d05,{transparent:true,opacity:ghost ? .18 : .38,side:R.DoubleSide,depthWrite:false}),0,.015,0);shadow.renderOrder=1;
-    return{root,squash,spin,leaf,shadow};
+    function setSkin(skin){body.material.map=makeTexture(skin.main,skin.accent);body.material.accent=skin.accent;if(R.useThree){body.material.color.set(0xffffff);body.material.needsUpdate=true;leafMesh.material.color.set(skin.leaf);}else{body.material.color=skin.main;leafMesh.material.color=skin.leaf;}}
+    return{root,squash,spin,leaf,shadow,setSkin};
   }
   const player=createApple('#d62828','#fcbf49',false);scene.add(player.root);player.root.position.set(0,.66,0);
   const rival=createApple('#2ed573','#feca57',true);rival.root.visible=rival.shadow.visible=false;scene.add(rival.root);
@@ -427,7 +505,7 @@ textarea::placeholder{color:#6f8198}
     const body=add(g,new R.BoxGeometry(2.04,height,length),bMat,0,height*.5,0);body.castShadow=body.receiveShadow=true;for(let b=1;b<blocks;b++)add(g,new R.BoxGeometry(2.09,.09,length+.04),sMat,0,b*H,0);add(g,new R.BoxGeometry(2.12,.14,length+.06),rMat,0,height,0).receiveShadow=true;
     let blinkerL=null,blinkerR=null;if(mode!=='static'){[-.6,.6].forEach(x=>add(g,new R.SphereGeometry(.24,10,10),B(0xffdd59),x,Math.min(1.1,height*.45),length*.5+.14));if(mode==='switcher'){blinkerL=add(g,new R.SphereGeometry(.22,8,8),B(0xff6b00),-.95,height*.75,length*.5+.16);blinkerR=add(g,new R.SphereGeometry(.22,8,8),B(0xff6b00),.95,height*.75,length*.5+.16);blinkerL.visible=blinkerR.visible=false;}}
     const wheelGeo=new R.CylinderGeometry(.28,.28,2.18,12);wheelGeo.rotateZ(Math.PI/2);const wheelMat=M(0x2d3436,.6);for(let i=0;i<Math.max(2,Math.floor(length/4.5));i++)add(g,wheelGeo,wheelMat,0,.28,-length*.38+i/Math.max(1,Math.floor(length/4.5)-1)*length*.76);
-    if(hasRamp&&blocks===1)add(g,new R.BoxGeometry(2.06,.18,Math.hypot(rampLen,height)),sMat,0,height*.5-.03,length*.5+rampLen*.5,Math.atan2(height,rampLen));else add(g,new R.BoxGeometry(2.14,Math.min(.85,height*.35),.24),sMat,0,height*.5,length*.5+.08);
+    if(hasRamp&&blocks===1)add(g,new R.BoxGeometry(2.06,.18,Math.hypot(rampLen,height)),sMat,0,height*.5-.03,length*.5+rampLen*.5,Math.atan2(height,rampLen));else if(hasRamp&&blocks===2){const steps=8,stepH=height/steps,stepD=rampLen/steps,front=length*.5;for(let i=0;i<steps;i++){const top=(i+1)*stepH,z=front+rampLen-(i+.5)*stepD;add(g,new R.BoxGeometry(2.06,stepH,stepD),bMat,0,top*.5,z);add(g,new R.BoxGeometry(2.1,.07,stepD+.035),sMat,0,top,z);}}else add(g,new R.BoxGeometry(2.14,Math.min(.85,height*.35),.24),sMat,0,height*.5,length*.5+.08);
     return{mesh:g,blinkerL,blinkerR};
   }
   function createOrb(wagon){
@@ -437,7 +515,7 @@ textarea::placeholder{color:#6f8198}
     const halo=add(mesh,new R.TorusGeometry(.74,.11,8,24),ring);halo.rotation.x=Math.PI/2;
     const cross=add(mesh,new R.TorusGeometry(.74,.07,8,24),ring);cross.rotation.y=Math.PI/2;
     const boost=Math.sqrt(2*Math.abs(R.constants.GRAV)*wagon.height)*1.04,landingTime=(boost+Math.sqrt(boost*boost-2*Math.abs(R.constants.GRAV)*wagon.height))/Math.abs(R.constants.GRAV),speed=R.game?R.game.state.speed:20.5,gap=speed*landingTime,z=wagon.z+wagon.length*.5+gap;
-    mesh.position.set(wagon.mesh.position.x,1.55,z);scene.add(mesh);
+    mesh.position.set(wagon.mesh.position.x,2.4,z);scene.add(mesh);
     w.orbs.push({mesh,wagon,z,activated:false});
     const carrot=new R.Group(),bodyGeo=new R.SphereGeometry(.4,18,14),pos=bodyGeo.attributes.position;
     for(let i=0;i<pos.count;i++){const x=pos.getX(i),y=pos.getY(i),zv=pos.getZ(i),ny=y/.4,radial=.62+.38*(ny+1)*.5;pos.setXYZ(i,x*radial,y*1.55,zv*radial);}
@@ -448,12 +526,12 @@ textarea::placeholder{color:#6f8198}
     const carrotZ=wagon.z;carrot.position.set(wagon.mesh.position.x,wagon.height,carrotZ);carrot.scale.setScalar(1.35);scene.add(carrot);
     w.carrots.push({mesh:carrot,wagon,z:carrotZ,collected:false});
   }
-  function placeWagon(lane,frontZ,blocks,length,wantRamp,themeIdx,moveSpeed=0,switchToLane=-1){const hasRamp=blocks===1&&wantRamp&&moveSpeed===0,height=blocks*H,rampLen=hasRamp?4:0,built=createWagonMesh(length,blocks,hasRamp,rampLen,themeIdx,moveSpeed>0?(switchToLane>=0?'switcher':'express'):'static'),z=frontZ-rampLen-length*.5;built.mesh.position.set(R.LANES[lane],0,z);scene.add(built.mesh);const wagon={mesh:built.mesh,blinkerL:built.blinkerL,blinkerR:built.blinkerR,lane,targetLane:switchToLane>=0?switchToLane:lane,switchDone:false,switchT:0,z,length,blocks,hasRamp,rampLen,height,moveSpeed,grazed:false};w.wagons.push(wagon);if(blocks>=4&&moveSpeed===0)createOrb(wagon);if(moveSpeed===0&&length>=12&&R.rnd()<.45)spawnSingleObstacle(lane,z-1.5,height,true);return z-length*.5;}
+  function placeWagon(lane,frontZ,blocks,length,wantRamp,themeIdx,moveSpeed=0,switchToLane=-1){const hasRamp=wantRamp&&(blocks===1||blocks===2)&&moveSpeed===0,height=blocks*H,rampLen=hasRamp?(blocks===1?4:5.2):0,built=createWagonMesh(length,blocks,hasRamp,rampLen,themeIdx,moveSpeed>0?(switchToLane>=0?'switcher':'express'):'static'),z=frontZ-rampLen-length*.5;built.mesh.position.set(R.LANES[lane],0,z);scene.add(built.mesh);const wagon={mesh:built.mesh,blinkerL:built.blinkerL,blinkerR:built.blinkerR,lane,targetLane:switchToLane>=0?switchToLane:lane,switchDone:false,switchT:0,z,length,blocks,hasRamp,rampLen,height,moveSpeed,grazed:false};w.wagons.push(wagon);if(blocks>=4&&moveSpeed===0&&R.rnd()<.18)createOrb(wagon);if(moveSpeed===0&&length>=12&&R.rnd()<.45)spawnSingleObstacle(lane,z-1.5,height,true);return z-length*.5;}
   function spawnHole(lane,z,customLen=null,customW=null){const length=customLen!==null?customLen:+(2.6+R.rnd()*4).toFixed(2);let width=customW!==null?customW:+(1.35+R.rnd()*3.15).toFixed(2),x=R.LANES[lane];if(width>2.45){const pair=lane===0?0:(lane===2?1:(R.rnd()<.5?0:1));x=(R.LANES[pair]+R.LANES[pair+1])*.5+(R.rnd()-.5)*.45;}else x+=(R.rnd()-.5)*.4;const max=T-.55-width*.5;x=R.clamp(x,-max,max);const g=new R.Group(),depth=1.28,cut=M(0x6b3e1b,.75),rim=M(0x8c552b,.65);add(g,new R.BoxGeometry(width,depth,.14),cut,0,-depth*.5+.008,-length*.5+.07);add(g,new R.BoxGeometry(width,depth,.14),cut,0,-depth*.5+.008,length*.5-.07);add(g,new R.BoxGeometry(.14,depth,length),cut,-width*.5+.07,-depth*.5+.008,0);add(g,new R.BoxGeometry(.14,depth,length),cut,width*.5-.07,-depth*.5+.008,0);add(g,new R.BoxGeometry(width+.14,.025,.12),rim,0,.012,-length*.5);add(g,new R.BoxGeometry(width+.14,.025,.12),rim,0,.012,length*.5);add(g,new R.BoxGeometry(.12,.025,length+.12),rim,-width*.5,.012,0);add(g,new R.BoxGeometry(.12,.025,length+.12),rim,width*.5,.012,0);g.position.set(x,0,z);scene.add(g);w.holes.push({mesh:g,lane,z,width,length});}
   function isLaneBlockedForWagon(lane,z,length){const front=z+length*.5+2.8,back=z-length*.5-2.8,x=R.LANES[lane];for(const v of w.wagons)if((v.z!==z||v.length!==length)&&(v.lane===lane||v.targetLane===lane)&&front>=v.z-v.length*.5-1.5&&back<=v.z+v.length*.5+v.rampLen+1.5)return true;for(const o of w.obstacles)if(o.lane===lane&&o.baseY<1.2&&Math.abs(o.z-z)<length*.5+2.6)return true;for(const h of w.holes)if(Math.abs(x-h.mesh.position.x)<h.width*.5+1.15&&front>=h.z-h.length*.5-1.5&&back<=h.z+h.length*.5+1.5)return true;for(const d of w.diners)if((d.plateLane===lane||d.targetLane===lane)&&Math.abs(d.z-z)<length*.5+3.5)return true;return false;}
   function spawnSingleObstacle(lane,z,baseY=0,onWagon=false){const r=R.rnd();let mesh,hitBox,spinObj=null,kind='low';if(r<.30){const g=new R.Group(),lm=M(0x636e72,.5,.6);[-.98,.98].forEach(x=>add(g,new R.CylinderGeometry(.08,.1,1.85,8),lm,x,.925,0));add(g,new R.CylinderGeometry(.32,.32,1.95,14),M(0xd35400),0,1.32,0,0,0,Math.PI/2);mesh=g;hitBox={w:1.68,minY:baseY+.94,maxY:baseY+1.82,d:.95};kind='overhead';}else if(r<.54&&!onWagon){const g=new R.Group();add(g,new R.CylinderGeometry(.45,.6,.9,12),M(0x2f3542,.4,.7),0,.45,0);const rot=new R.Group();rot.position.y=.95;add(rot,new R.BoxGeometry(2,.14,.28),M(0xff4757,.4,0,{emissive:0x800000}),0,0,0);g.add(rot);mesh=g;spinObj=rot;hitBox={w:1.72,minY:baseY,maxY:baseY+1.12,d:.95};}else if(r<.78){const g=new R.Group(),cm=M([0x2c3e50,0x3742fa,0xffa502,0x27ae60][Math.floor(R.rnd()*4)],.2);add(g,new R.CylinderGeometry(.8,.76,1.62,18),cm,0,.81,0);add(g,new R.TorusGeometry(.4,.11,8,16),cm,.8,.88,0);mesh=g;hitBox={w:1.38,minY:baseY,maxY:baseY+1.56,d:1.2};}else{mesh=add(scene,new R.BoxGeometry(1.92,.95,1.4),M([0x8e44ad,0x16a085,0xd35400,0x2980b9][Math.floor(R.rnd()*4)]),R.LANES[lane],baseY+.475,z);w.obstacles.push({mesh,lane,z,baseY,hitBox:{w:1.7,minY:baseY,maxY:baseY+.92,d:1.2},spinObj:null,kind:'low',grazed:false,shakeT:0});return;}mesh.position.set(R.LANES[lane],baseY,z);scene.add(mesh);w.obstacles.push({mesh,lane,z,baseY,hitBox,spinObj,kind,grazed:false,shakeT:0});}
   function spawnSegment(startZ){const roll=R.rnd();if(roll<.66){if(R.rnd()<.26){const info=R.actors.spawnDiner(startZ-6),free=[0,1,2].filter(l=>l!==info.plateLane&&l!==info.targetLane);if(free.length>1&&R.rnd()<.5)spawnSingleObstacle(free[0],startZ-6);return 23;}const lanes=[0,1,2].sort(()=>R.rnd()-.5);if(R.rnd()<.34){const len=+(2.6+R.rnd()*4).toFixed(2),width=+(1.35+R.rnd()*3.15).toFixed(2);spawnHole(lanes[0],startZ-len*.5-.6,len,width);if(width<=2.45&&R.rnd()<.58)spawnSingleObstacle(lanes[1],startZ-2.2);return Math.max(19.5,len+15.5);}spawnSingleObstacle(lanes[0],startZ-2);if(R.rnd()<.72){if(R.rnd()<.60)spawnSingleObstacle(lanes[1],startZ-2);else{const len=+(2.6+R.rnd()*3.8).toFixed(2),width=+(1.35+R.rnd()*1.05).toFixed(2);spawnHole(lanes[1],startZ-len*.5-.5,len,width);return Math.max(20.5,len+15.5);}}return 20.5;}
-    const lanes=[0,1,2].sort(()=>R.rnd()-.5),main=lanes[0],adj=main===1?(R.rnd()<.5?0:2):1,third=3-main-adj,high=R.rnd()<.55?4:7,a=Math.floor(R.rnd()*4),b=(a+1)%4;if(R.rnd()<.58){const len=13+Math.floor(R.rnd()*4),low=placeWagon(main,startZ,1,len,true,a),tall=placeWagon(adj,startZ-3,high,len,false,b);if(R.rnd()<.55)placeWagon(third,startZ-28,1,9.5,false,0,9.5,R.rnd()<.5?main:adj);return startZ-Math.min(low,tall)+17;}const left=placeWagon(0,startZ,high,13,false,a),right=placeWagon(2,startZ,R.rnd()<.5?4:7,13,false,b);if(R.rnd()<.45)placeWagon(1,startZ-26,1,9,false,0,9,R.rnd()<.5?0:2);else spawnSingleObstacle(1,startZ-6.5);return startZ-Math.min(left,right)+17;}
+    const lanes=[0,1,2].sort(()=>R.rnd()-.5),main=lanes[0],adj=main===1?(R.rnd()<.5?0:2):1,third=3-main-adj,tallBlocks=()=>R.rnd()<.3?2:(R.rnd()<.55?4:7),high=tallBlocks(),a=Math.floor(R.rnd()*4),b=(a+1)%4;if(R.rnd()<.58){const len=13+Math.floor(R.rnd()*4),low=placeWagon(main,startZ,1,len,true,a),tall=placeWagon(adj,startZ-3,high,len,high===2,b);if(R.rnd()<.55)placeWagon(third,startZ-28,1,9.5,false,0,9.5,R.rnd()<.5?main:adj);return startZ-Math.min(low,tall)+17;}const leftBlocks=tallBlocks(),rightBlocks=tallBlocks(),left=placeWagon(0,startZ,leftBlocks,13,leftBlocks===2,a),right=placeWagon(2,startZ,rightBlocks,13,rightBlocks===2,b);if(R.rnd()<.45)placeWagon(1,startZ-26,1,9,false,0,9,R.rnd()<.5?0:2);else spawnSingleObstacle(1,startZ-6.5);return startZ-Math.min(left,right)+17;}
   R.obstacles={createWagonMesh,placeWagon,spawnHole,isLaneBlockedForWagon,spawnSingleObstacle,spawnSegment};
 })();
 
@@ -494,7 +572,7 @@ textarea::placeholder{color:#6f8198}
   function resetRig(rig){rig.root.position.set(0,C.APPLE_R,0);rig.root.visible=true;rig.squash.scale.set(1,1,1);rig.squash.position.set(0,0,0);rig.squash.rotation.set(0,0,0);rig.spin.quaternion.identity();rig.spin.rotation.set(0,0,0);rig.shadow.position.set(0,.015,0);rig.shadow.scale.set(1,1,1);rig.shadow.visible=true;}
   function rollRig(rig,dx,dz,air){const d=Math.hypot(dx,dz);if(d>1e-4){rAxis.set(-dz,0,dx).normalize();dQuat.setFromAxisAngle(rAxis,-d/C.APPLE_R*(air ? .72 : 1));rig.spin.quaternion.premultiply(dQuat);}}
   function getActiveHoleAt(x,z){for(const h of w.holes){const hl=h.length*.5,hw=Math.max(.45,h.width*.5-.18);if(Math.abs(x-h.mesh.position.x)<hw&&z>=h.z-hl+Math.min(1.45,h.length*.46)&&z<=h.z+hl-Math.min(.45,h.length*.16))return h;}return null;}
-  function getSupportHeightAt(x,z){let max=0;for(const v of w.wagons)if(Math.abs(x-v.mesh.position.x)<1.02){const hl=v.length*.5,front=v.z+hl,back=v.z-hl;if(z>=back-.1&&z<=front+.1)max=Math.max(max,v.height);else if(v.hasRamp&&z>front+.1&&z<=front+v.rampLen+.15)max=Math.max(max,v.height*R.clamp(1-(z-front)/v.rampLen,0,1));}return max>0?max:(getActiveHoleAt(x,z)?-10:0);}
+  function getSupportHeightAt(x,z){let max=0;for(const v of w.wagons)if(Math.abs(x-v.mesh.position.x)<1.02){const hl=v.length*.5,front=v.z+hl,back=v.z-hl;if(z>=back-.1&&z<=front+.1)max=Math.max(max,v.height);else if(v.hasRamp&&z>front+.1&&z<=front+v.rampLen+.15){const progress=R.clamp(1-(z-front)/v.rampLen,0,1),height=v.blocks===2?Math.ceil(progress*8)*v.height/8:progress*v.height;max=Math.max(max,height);}}return max>0?max:(getActiveHoleAt(x,z)?-10:0);}
   function triggerGraze(mode,obj){s.grazeWobble=.55;s.camShake=.25;e.spawnSplash(p.root.position.x,p.root.position.y,0,7,true);if(mode==='top'){s.appleY+=.24;s.velY=Math.max(s.velY,8.2);s.grounded=false;s.scX=1.32;s.scY=.68;s.scZ=1.32;s.tScX=.85;s.tScY=1.22;s.tScZ=.85;s.flipSpd=8.5;R.showBanner('😅 Ай! Чуть не зацепил!',true,900);}else if(mode==='under'){s.sliding=true;s.slideT=Math.max(s.slideT,.36);s.scX=1.46;s.scY=.4;s.scZ=1.46;s.tScX=1.36;s.tScY=.48;s.tScZ=1.36;R.showBanner('😅 Ай! Едва пригнулся!',true,900);}else{s.appleY=obj.height+C.APPLE_R+.18;s.velY=5.8;s.grounded=false;s.scX=1.3;s.scY=.7;s.scZ=1.3;s.flipSpd=6.5;R.showBanner('😅 Ай! Зацепился за край!',true,900);}}
   function startGame(mp=false,customSeed=Date.now()){
     net.active=mp;R.setSeed(customSeed??Date.now());w.clear();e.crashParts.forEach(v=>R.scene.remove(v.mesh));e.crashParts.length=0;e.dizzyGroup.visible=false;R.hideBanner();
@@ -532,10 +610,10 @@ textarea::placeholder{color:#6f8198}
     for(let i=w.orbs.length-1;i>=0;i--){const orb=w.orbs[i];orb.z+=step;orb.mesh.position.z=orb.z;orb.mesh.rotation.y+=dt*1.1;if(orb.z>8){R.scene.remove(orb.mesh);w.orbs.splice(i,1);}}
     for(let i=w.carrots.length-1;i>=0;i--){const carrot=w.carrots[i];carrot.z+=step;carrot.mesh.position.z=carrot.z;carrot.mesh.rotation.y+=dt*.8;if(carrot.z>8){R.scene.remove(carrot.mesh);w.carrots.splice(i,1);}}
     for(let i=w.holes.length-1;i>=0;i--){const h=w.holes[i];h.z+=step;h.mesh.position.z=h.z;if(h.z-h.length*.5>14){R.scene.remove(h.mesh);w.holes.splice(i,1);}}if(Math.abs(p.root.position.x)>C.TABLE_HALF_W+.12){g.startFall(p.root.position.x<0?-1:1,'edge');return;}
-    const prevBot=prevY-C.APPLE_R;for(const v of w.wagons){const hl=v.length*.5,front=v.z+hl,back=v.z-hl,inX=Math.abs(p.root.position.x-v.mesh.position.x)<1.02,wasOut=Math.abs(s.prevX-v.mesh.position.x)>=1.02,inZ=0>=back+.05&&0<=front-.05,safe=v.hasRamp&&0>=front-1.35;if(inX&&inZ&&!safe){if(wasOut&&prevBot<v.height-.12){g.startCrash(v.mesh,Math.max(0,s.groundH));return;}if(!wasOut&&prevBot<v.height-.22){if(!v.grazed&&!s.grounded&&prevBot>=v.height-.52){v.grazed=true;g.triggerGraze('ledge',v);}else if(!v.grazed){g.startCrash(v.mesh,Math.max(0,s.groundH));return;}}}}
+    const prevBot=prevY-C.APPLE_R;for(const v of w.wagons){const hl=v.length*.5,front=v.z+hl,back=v.z-hl,inX=Math.abs(p.root.position.x-v.mesh.position.x)<1.02,wasOut=Math.abs(s.prevX-v.mesh.position.x)>=1.02,inZ=0>=back+.05&&0<=front-.05,safe=v.hasRamp&&0>=front-.35&&0<=front+v.rampLen+.35;if(inX&&inZ&&!safe){if(wasOut&&prevBot<v.height-.12){g.startCrash(v.mesh,Math.max(0,s.groundH));return;}if(!wasOut&&prevBot<v.height-.22){if(!v.grazed&&!s.grounded&&prevBot>=v.height-.52){v.grazed=true;g.triggerGraze('ledge',v);}else if(!v.grazed){g.startCrash(v.mesh,Math.max(0,s.groundH));return;}}}}
     s.groundH=g.getSupportHeightAt(p.root.position.x,0);const floor=s.groundH+C.APPLE_R;if(s.sliding){s.slideT-=dt;if(s.slideT<=0)s.sliding=false;}if(s.jumpQ){s.jumpAnt-=dt;if(s.jumpAnt<=0){s.jumpQ=false;s.velY=s.jumpBoost||C.JUMP_F;s.jumpBoost=0;s.grounded=false;s.tScX=.84;s.tScY=1.22;s.tScZ=.84;s.flipSpd=6.8;}}if(s.grounded){if(s.groundH<-1){g.startFall(0,'hole',g.getActiveHoleAt(p.root.position.x,0));return;}if(s.appleY>floor+.22){s.grounded=false;s.velY=0;}else s.appleY=floor;}if(!s.grounded){s.velY+=C.GRAV*dt;s.appleY+=s.velY*dt;const st=Math.min(.2,Math.abs(s.velY)*.0095);s.tScX=1-st*.5;s.tScY=1+st;s.tScZ=1-st*.5;if(s.appleY<=floor&&s.velY<=0){const imp=Math.abs(s.velY);s.appleY=floor;s.velY=0;s.grounded=true;s.flipSpd=0;if(s.fastFall){s.fastFall=false;s.sliding=true;s.slideT=.48;s.tScX=1.38;s.tScY=.48;s.tScZ=1.38;}else{const sq=Math.min(.26,imp*.017);s.tScX=1+sq;s.tScY=1-sq*.85;s.tScZ=1+sq;}}if(s.appleY<=C.APPLE_R-.25&&s.groundH<-1){g.startFall(0,'hole',g.getActiveHoleAt(p.root.position.x,0));return;}}else if(s.sliding){s.tScX=1.34;s.tScY=.52;s.tScZ=1.34;}else if(!s.jumpQ){const wb=Math.sin(s.dist*3.8)*.03;s.tScX=1+wb;s.tScY=1-wb;s.tScZ=1+wb*.5;}
     const sl=1-Math.exp(-20*dt);s.scX+=(s.tScX-s.scX)*sl;s.scY+=(s.tScY-s.scY)*sl;s.scZ+=(s.tScZ-s.scZ)*sl;p.squash.scale.set(s.scX,s.scY,s.scZ);p.squash.position.y=(s.scY-1)*C.APPLE_R;s.tiltZ*=Math.exp(-11*dt);p.squash.rotation.z=s.tiltZ-dx*.24-s.windDir*(s.windState==='blow'?.14:0)+(s.grazeWobble>0?Math.sin(elapsed*44)*s.grazeWobble*.45:0);const arc=Math.sin(s.laneT*Math.PI)*(s.grounded&&!s.sliding?.08:.02);s.laneArc+=(arc-s.laneArc)*(1-Math.exp(-16*dt));p.root.position.y=s.appleY+s.laneArc+Math.min(.32,Math.max(0,s.appleY-(Math.max(0,s.groundH)+C.APPLE_R))*.14);g.rollRig(p,dx,-step*(s.sliding?1.5:1),!s.grounded);if(!s.grounded&&s.flipSpd>0){g.rAxis.set(1,0,0);g.dQuat.setFromAxisAngle(g.rAxis,-s.flipSpd*dt);p.spin.quaternion.premultiply(g.dQuat);s.flipSpd=Math.max(0,s.flipSpd-dt*5.5);}p.leaf.rotation.z=Math.sin(elapsed*18)*.13;
-    for(const carrot of w.carrots){if(carrot.collected)continue;if(Math.abs(p.root.position.x-carrot.mesh.position.x)<1.05&&Math.abs(carrot.z)<1.25&&s.groundH>=carrot.wagon.height-.05&&s.appleY>=carrot.wagon.height+C.APPLE_R-.3&&s.appleY<carrot.wagon.height+C.APPLE_R+1.4){carrot.collected=true;carrot.mesh.visible=false;s.coins++;$('coin-val').textContent=String(s.coins);}}
+    for(const carrot of w.carrots){if(carrot.collected)continue;if(Math.abs(p.root.position.x-carrot.mesh.position.x)<1.05&&Math.abs(carrot.z)<1.25&&s.groundH>=carrot.wagon.height-.05&&s.appleY>=carrot.wagon.height+C.APPLE_R-.3&&s.appleY<carrot.wagon.height+C.APPLE_R+1.4){carrot.collected=true;carrot.mesh.visible=false;s.coins++;R.progression.addCarrot();$('coin-val').textContent=String(s.coins);$('menu-carrots').textContent=String(R.progression.state.totalCarrots);}}
     const vis=Math.max(0,s.groundH),above=Math.max(0,p.root.position.y-(vis+C.APPLE_R)),over=s.groundH<-1,fade=over?0:R.clamp((C.TABLE_HALF_W+.3-Math.abs(p.root.position.x))/.7,0,1);p.shadow.position.set(p.root.position.x,vis+.015,0);p.shadow.scale.setScalar(Math.max(.01,Math.max(.42,1-above*.16)*fade*(s.sliding?1.25:1)));p.shadow.material.opacity=Math.max(0,(.4-above*.08)*fade);
     s.cameraLiftT=Math.max(0,s.cameraLiftT-dt);const liftTarget=s.cameraLiftT>0?3.8:0;s.cameraLift+=(liftTarget-s.cameraLift)*(1-Math.exp(-1.25*dt));let camX=w.basePos.x,lookX=w.baseLook.x,center=false,left=true,right=true;for(const v of w.wagons){const hl=v.length*.5,front=v.z+hl+v.rampLen,back=v.z-hl;if(front>-13.5&&back<3.5&&v.blocks>=4){if(v.lane===1)center=true;else if(v.lane===0)left=false;else if(v.lane===2)right=false;}}if(center){const dir=left&&!right?-1:(right&&!left?1:(p.root.position.x<-.2?-1:1));camX=dir*3.85;lookX=dir*.72;}const cl=1-Math.exp(-.95*dt);w.camera.position.set(w.camera.position.x+(camX-w.camera.position.x)*cl+(s.camShake>0?Math.cos(elapsed*15)*s.camShake*.04:0),w.camera.position.y+(w.basePos.y+s.cameraLift-w.camera.position.y)*cl+(s.camShake>0?Math.sin(elapsed*17)*s.camShake*.04:0),w.camera.position.z+(w.basePos.z-w.camera.position.z)*cl);w.curLook.x+=(lookX-w.curLook.x)*cl;w.curLook.y+=(w.baseLook.y+s.cameraLift*.42-w.curLook.y)*cl;w.curLook.z+=(w.baseLook.z-w.curLook.z)*cl;w.camera.lookAt(w.curLook);
     const bottom=p.root.position.y-C.APPLE_R+.1,top=bottom+C.APPLE_R*2*s.scY-.16;for(let i=w.obstacles.length-1;i>=0;i--){const o=w.obstacles[i];o.z+=step;o.mesh.position.z=o.z;if(o.spinObj)o.spinObj.rotation.y+=dt*11;if(o.shakeT>0){o.shakeT-=dt;o.mesh.rotation.z=Math.sin(elapsed*45)*o.shakeT*.5;}if(!o.grazed&&Math.abs(p.root.position.x-o.mesh.position.x)<o.hitBox.w*.5+.34&&Math.abs(o.z)<o.hitBox.d*.5+.34&&bottom<o.hitBox.maxY&&top>o.hitBox.minY){if(o.kind==='low'&&!s.grounded&&bottom>=o.hitBox.maxY-.48){o.grazed=true;o.shakeT=.45;g.triggerGraze('top',o);}else if(o.kind==='overhead'&&(s.sliding||s.fastFall)&&top<=o.hitBox.minY+.48){o.grazed=true;o.shakeT=.45;g.triggerGraze('under',o);}else{g.startCrash(o.mesh,o.baseY);break;}}if(o.z>8.2){R.scene.remove(o.mesh);w.obstacles.splice(i,1);}}
@@ -605,10 +683,20 @@ textarea::placeholder{color:#6f8198}
     const pc=new RTCPeerConnection(rtcConfig),record={pc,tracker,offerId,channel:null,timer:null};
     peers.add(record);net.pc=pc;
     pc.onconnectionstatechange=()=>{
-      if(['failed','closed'].includes(pc.connectionState)&&record!==connectedPeer)closePeer(record);
+      if(['failed','closed'].includes(pc.connectionState)){
+        if(record===connectedPeer)disconnectPeer(record);
+        else closePeer(record);
+      }
     };
     record.timer=setTimeout(()=>{if(record!==connectedPeer)closePeer(record);},25000);
     return record;
+  }
+  function disconnectPeer(record){
+    if(record!==connectedPeer||!sessionActive)return;
+    net.active=false;net.rival.alive=false;
+    R.actors.rival.root.visible=R.actors.rival.shadow.visible=false;
+    $('rival-badge').textContent='Связь потеряна';$('rival-badge').style.background='#ff4757';
+    setStatus('Связь с соперником потеряна. Можно продолжить в одиночку.');
   }
   function connected(record,channel){
     record.channel=channel;
@@ -622,7 +710,7 @@ textarea::placeholder{color:#6f8198}
       R.showToast('P2P подключено напрямую!');
       if(net.host){const seed=Math.floor(Math.random()*1e9);send({type:'start',seed});R.game.startGame(true,seed);}
     };
-    channel.onclose=()=>{if(net.active){$('rival-badge').textContent='Вышел';$('rival-badge').style.background='#ff4757';}};
+    channel.onclose=()=>disconnectPeer(record);
     channel.onmessage=event=>{try{receive(JSON.parse(event.data));}catch(error){console.warn('Invalid P2P message',error);}};
   }
   function announce(tracker,offers,event){
@@ -733,14 +821,29 @@ textarea::placeholder{color:#6f8198}
 (() => {
   'use strict';
   const R=window.RRA,$=R.$;
+  function renderShop(){
+    const {state,skins}=R.progression;
+    $('shop-balance').textContent=String(state.balance);$('shop-total').textContent=String(state.totalCarrots);$('menu-carrots').textContent=String(state.totalCarrots);
+    $('skin-list').replaceChildren(...skins.map(skin=>{
+      const owned=state.ownedSkins.includes(skin.id),equipped=state.equippedSkin===skin.id,button=document.createElement('button');
+      button.type='button';button.className='skin-card';button.dataset.skin=skin.id;
+      button.innerHTML=`<span class="skin-preview" style="--skin-main:${skin.main};--skin-accent:${skin.accent}"></span><span class="skin-info"><strong>${skin.name}</strong><small>${equipped?'Выбран':owned?'Куплен':`🥕 ${skin.price}`}</small></span><span class="skin-action">${equipped?'✓':owned?'Выбрать':'Купить'}</span>`;
+      button.setAttribute('aria-pressed',String(equipped));return button;
+    }));
+  }
+  R.actors.player.setSkin(R.progression.skins.find(skin=>skin.id===R.progression.state.equippedSkin));
   $('start-offline-btn').addEventListener('click',()=>R.game.startGame(false,Date.now()));
   $('open-p2p-btn').addEventListener('click',()=>{$('main-buttons').hidden=true;$('p2p-panel').hidden=false;$('p2p-status').textContent='Выбери роль';});
+  $('open-shop-btn').addEventListener('click',()=>{renderShop();$('main-buttons').hidden=true;$('shop-panel').hidden=false;});
+  $('shop-back-btn').addEventListener('click',()=>{$('shop-panel').hidden=true;$('main-buttons').hidden=false;});
+  $('skin-list').addEventListener('click',event=>{const button=event.target.closest('button[data-skin]');if(!button)return;const result=R.progression.buyOrEquip(button.dataset.skin);if(!result.ok){R.showToast(result.reason==='carrots'?'Не хватает морковок для покупки':'Этот облик недоступен');return;}const skin=R.progression.skins.find(item=>item.id===R.progression.state.equippedSkin);R.actors.player.setSkin(skin);renderShop();});
   $('back-menu-btn').addEventListener('click',()=>{R.p2p.close();$('p2p-panel').hidden=true;$('host-flow').hidden=true;$('guest-flow').hidden=true;$('role-select').hidden=false;$('main-buttons').hidden=false;$('room-code-out').value='';$('room-code-in').value='';});
   $('restart-btn').addEventListener('click',()=>{if(R.network.active&&R.network.dc&&R.network.dc.readyState==='open'){const seed=Math.floor(Math.random()*1e9);R.p2p.send({type:'start',seed});R.game.startGame(true,seed);}else R.game.startGame(false,Date.now());});
   $('go-menu-btn').addEventListener('click',()=>{if(R.network.active)R.p2p.close();R.game.toMenu();$('main-buttons').hidden=false;$('p2p-panel').hidden=true;$('host-flow').hidden=true;$('guest-flow').hidden=true;$('role-select').hidden=false;});
   $('btn-create-room').addEventListener('click',R.p2p.create);$('btn-join-room').addEventListener('click',R.p2p.join);$('join-room-btn').addEventListener('click',R.p2p.connect);$('copy-room-code-btn').addEventListener('click',()=>R.copyBox('room-code-out'));
   $('room-code-in').addEventListener('input',event=>{event.target.value=event.target.value.replace(/\D/g,'').slice(0,6);});
   $('room-code-in').addEventListener('keydown',event=>{if(event.key==='Enter')R.p2p.connect();});
+  renderShop();
 })();
 
 </script>

@@ -7,6 +7,18 @@ h1 span{color:#ff6572}
 .controls-note{font-size:11px;line-height:1.55;color:var(--mut);margin-top:13px}
 .controls-note strong{color:#e4eaf1;font-weight:750}
 .mobile-controls{display:none}
+.shop-box{text-align:left;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.shop-heading{text-align:center;margin-bottom:10px}
+.shop-heading h2{font-size:19px;margin-bottom:4px}
+.shop-heading p{font-size:11px;color:var(--mut)}
+.skin-list{display:grid;gap:7px;margin-bottom:8px}
+.skin-card{width:100%;display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:11px;background:#141c27;color:var(--txt);text-align:left}
+.skin-card[aria-pressed="true"]{border-color:var(--sec)}
+.skin-preview{width:30px;height:30px;flex:none;border-radius:50%;background:radial-gradient(circle at 32% 28%,#fff8,var(--skin-accent) 15%,var(--skin-main) 75%);box-shadow:inset -4px -5px 7px #0005}
+.skin-info{display:grid;gap:2px;flex:1}
+.skin-info strong{font-size:12px}
+.skin-info small{font-size:10px;color:var(--mut)}
+.skin-action{font-size:11px;font-weight:750;color:#ffe66d}
 .menu-footer{margin-top:17px;font-size:10px;letter-spacing:1px;color:#77879b;text-transform:uppercase}
 .p2p-box{text-align:left;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .step{display:block;font-size:11px;font-weight:750;color:var(--sec);margin-bottom:5px;text-transform:uppercase;letter-spacing:.3px}
