@@ -35,7 +35,7 @@ const cameraRig = (() => {
         if (sniping) {
             // Камера из дула: чуть впереди дульного тормоза, взгляд вдоль ствола.
             player.root.updateMatrixWorld(true);
-            _muzzle.set(0, 0, 2.45);
+            _muzzle.set(0, 0, (player.muzzleZ || 2.28) + 0.17);
             player.barrel.localToWorld(_muzzle);
             _breech.set(0, 0, 0);
             player.barrel.localToWorld(_breech);

@@ -7,23 +7,70 @@ const BOT_SPECS = { hp: 100, dmg: 20, reload: 2.25, force: 19.5, maxSpd: 10.5, t
 const PLAYER_SPECS = { hp: 120, dmg: 24, reload: 1.85, force: 21.2, maxSpd: 11.4, turn: 2.0, turret: 2.3, shellSpd: 66, shellGrav: 4.2, shellLife: 3.6 };
 const wheelOffsets = [new THREE.Vector3(-1.05,0,1.35), new THREE.Vector3(1.05,0,1.35), new THREE.Vector3(-1.05,0,-1.35), new THREE.Vector3(1.05,0,-1.35)];
 
-// --- ГРЯЗНАЯ МАТОВАЯ PBR-МОДЕЛЬ ТАНКА ---
+// --- РЕМАДЕЛЬ ТАНКА: три размерных варианта корпуса/башни/ствола ---
+// Варианты: лёгкий (узкий, короткий ствол, юркий), стандартный, тяжёлый
+// (широкий, длинный ствол, бортовые экраны и блоки динамической защиты).
+// Материалы — физические: карта металличности со сколами до голого металла,
+// прозрачный «лак» clearcoat для мокрого блеска и envMapIntensity ~1+,
+// чтобы броня честно отражала небо в дождь.
+const TANK_VARIANT_DIMS = {
+    light:    { hullL: 2.75, hullW: 1.42, trackX: 0.86, trackL: 2.62, turret: 0.84, barrelLen: 1.7,  barrelR: 0.9,  skirts: false },
+    standard: { hullL: 3.24, hullW: 1.66, trackX: 1.08, trackL: 3.12, turret: 1.0,  barrelLen: 2.05, barrelR: 1.0,  skirts: true },
+    heavy:    { hullL: 3.62, hullW: 1.98, trackX: 1.27, trackL: 3.46, turret: 1.22, barrelLen: 2.5,  barrelR: 1.28, skirts: true }
+};
+// Варианты — это про модель и роль в бою: лёгкий быстрее и вертче, тяжёлый
+// живучее и больнее бьёт, но медленнее поворачивается и перезаряжается.
+const VARIANT_MODS = {
+    light:    { hp: 0.78, dmg: 0.8,  reload: 0.85, force: 1.12, maxSpd: 1.6,  turn: 1.25, turret: 1.2,  shellSpd: 4 },
+    standard: null,
+    heavy:    { hp: 1.45, dmg: 1.25, reload: 1.3,  force: 0.88, maxSpd: -1.8, turn: 0.8,  turret: 0.75, shellSpd: -4 }
+};
+function variantSpecs(base, variant) {
+    const m = VARIANT_MODS[variant];
+    if (!m) return { ...base };
+    const s = { ...base };
+    s.hp = Math.round(base.hp * m.hp);
+    s.dmg = Math.round(base.dmg * m.dmg);
+    s.reload = +(base.reload * m.reload).toFixed(2);
+    s.force = +(base.force * m.force).toFixed(1);
+    s.maxSpd = +(base.maxSpd + m.maxSpd).toFixed(1);
+    s.turn = +(base.turn * m.turn).toFixed(2);
+    s.turret = +(base.turret * m.turret).toFixed(2);
+    s.shellSpd = base.shellSpd + m.shellSpd;
+    return s;
+}
+
 function buildProceduralTank(tank) {
+    const V = TANK_VARIANT_DIMS[tank.variant] || TANK_VARIANT_DIMS.standard;
+    const HL = V.hullL / 2, HW = V.hullW / 2, TS = V.turret, BR = V.barrelR;
     const armorMaps = createPBRMaps('armor', tank.color, tank.accent);
-    const mArmor = new THREE.MeshStandardMaterial({
+
+    // Физика материалов под дождь: мокрая броня блестит (clearcoat + отражения неба),
+    // сталь — почти зеркальная в бликах, резина/грязь — матовые, но с влажным отблеском.
+    const mArmor = new THREE.MeshPhysicalMaterial({
         map: armorMaps.map,
-        bumpMap: armorMaps.bumpMap,
-        bumpScale: 0.075,
-        roughnessMap: armorMaps.roughnessMap,
-        roughness: 0.92,
-        metalness: 0.14,
-        envMapIntensity: 0.45
+        bumpMap: armorMaps.bumpMap, bumpScale: 0.06,
+        roughnessMap: armorMaps.roughnessMap, roughness: 0.85,
+        metalnessMap: armorMaps.metalnessMap, metalness: 1.0,
+        clearcoat: 0.45, clearcoatRoughness: 0.55,
+        envMapIntensity: 1.15
     });
-    const mAccent = new THREE.MeshStandardMaterial({ color: tank.accent, roughness: 0.88, metalness: 0.16, envMapIntensity: 0.45 });
-    const mMudParts = new THREE.MeshStandardMaterial({ color: 0x4f3f2d, roughness: 0.96, metalness: 0.05, envMapIntensity: 0.35 });
-    const mSteel = new THREE.MeshStandardMaterial({ color: 0x3b424c, roughness: 0.72, metalness: 0.45, envMapIntensity: 0.55 });
-    const mRubber = new THREE.MeshStandardMaterial({ color: 0x26211c, roughness: 0.96, metalness: 0.04, envMapIntensity: 0.3 });
-    [mArmor, mAccent, mMudParts, mSteel, mRubber].forEach(applyAerialPerspective);
+    const mAccent = new THREE.MeshPhysicalMaterial({ color: tank.accent, bumpMap: armorMaps.bumpMap, bumpScale: 0.04, roughness: 0.55, metalness: 0.35, clearcoat: 0.3, clearcoatRoughness: 0.6, envMapIntensity: 1.0 });
+    const mMudParts = new THREE.MeshPhysicalMaterial({ color: 0x3d2f21, bumpMap: armorMaps.bumpMap, bumpScale: 0.08, roughness: 0.95, metalness: 0.05, envMapIntensity: 0.5 });
+    const mSteel = new THREE.MeshPhysicalMaterial({ color: 0x59616b, roughness: 0.38, metalness: 0.9, envMapIntensity: 1.4 });
+    const mDarkSteel = new THREE.MeshPhysicalMaterial({ color: 0x2e3438, roughness: 0.5, metalness: 0.85, envMapIntensity: 1.1 });
+    const mTrack = new THREE.MeshPhysicalMaterial({
+        map: trackMaps.map, bumpMap: trackMaps.bumpMap, bumpScale: 0.05,
+        roughnessMap: trackMaps.roughnessMap, roughness: 0.85,
+        metalnessMap: trackMaps.metalnessMap, metalness: 0.9,
+        clearcoat: 0.25, clearcoatRoughness: 0.7, envMapIntensity: 1.2
+    });
+    const mRubber = new THREE.MeshPhysicalMaterial({ color: 0x23201c, roughness: 0.82, metalness: 0.1, envMapIntensity: 0.7 });
+    const mGlass = new THREE.MeshPhysicalMaterial({ color: 0x11161d, roughness: 0.08, metalness: 0.1, clearcoat: 1.0, clearcoatRoughness: 0.08, envMapIntensity: 2.2 });
+    const mLamp = new THREE.MeshStandardMaterial({ color: 0xfff200, emissive: 0xffeaa7, emissiveIntensity: 2.6, roughness: 0.35 });
+    const mTail = new THREE.MeshStandardMaterial({ color: 0xff3f34, emissive: 0xff3f34, emissiveIntensity: 1.9, roughness: 0.4 });
+    const mBore = new THREE.MeshBasicMaterial({ color: 0x040404 });
+    [mArmor, mAccent, mMudParts, mSteel, mDarkSteel, mTrack, mRubber, mGlass, mLamp, mTail].forEach(applyAerialPerspective);
 
     const mk = (geo, m, p, parent) => {
         const mesh = new THREE.Mesh(geo, m);
@@ -33,104 +80,197 @@ function buildProceduralTank(tank) {
         return mesh;
     };
 
+    // Корпус: скошенный нос, размеры — по варианту
     const hullShape = new THREE.Shape();
-    hullShape.moveTo(-1.58, -0.18); hullShape.lineTo(1.32, -0.18); hullShape.lineTo(1.66, 0.06);
-    hullShape.lineTo(0.88, 0.42); hullShape.lineTo(-1.42, 0.42); hullShape.lineTo(-1.66, 0.14);
+    hullShape.moveTo(-HL * 0.97, -0.18); hullShape.lineTo(HL * 0.8, -0.18); hullShape.lineTo(HL, 0.04);
+    hullShape.lineTo(HL * 0.52, 0.42); hullShape.lineTo(-HL * 0.88, 0.42); hullShape.lineTo(-HL, 0.14);
     hullShape.closePath();
-
     const hullGeo = new THREE.ExtrudeGeometry(hullShape, {
-        depth: 1.66, bevelEnabled: true, bevelSegments: 2, steps: 1, bevelSize: 0.06, bevelThickness: 0.06
+        depth: V.hullW, bevelEnabled: true, bevelSegments: 2, steps: 1, bevelSize: 0.05, bevelThickness: 0.05
     });
-    hullGeo.translate(0, 0, -0.83);
+    hullGeo.translate(0, 0, -HW);
     hullGeo.rotateY(-Math.PI / 2);
     tank.hull = mk(hullGeo, mArmor, [0, 0, 0], tank.root);
 
-    [-1.08, 1.08].forEach(sx => {
-        mk(new THREE.BoxGeometry(0.46, 0.08, 3.18), mMudParts, [sx, 0.18, -0.02], tank.hull);
-        mk(new THREE.BoxGeometry(0.05, 0.22, 2.85), mArmor, [sx + Math.sign(sx) * 0.21, 0.06, -0.04], tank.hull);
-        mk(new THREE.BoxGeometry(0.48, 0.24, 0.08), mMudParts, [sx, 0.04, 1.56], tank.hull);
-        mk(new THREE.BoxGeometry(0.48, 0.24, 0.08), mMudParts, [sx, 0.04, -1.58], tank.hull);
-    });
-
-    [-0.48, 0.48].forEach(bx => {
-        const drum = mk(new THREE.CylinderGeometry(0.18, 0.18, 0.62, 12), mAccent, [bx, 0.48, -1.32], tank.hull);
+    // Надгусеничные крылья, наклонный лобовой лист, кормовые ящики и бочки
+    [-1, 1].forEach(side => {
+        const sx = side * V.trackX;
+        mk(new THREE.BoxGeometry(0.52, 0.07, V.trackL + 0.3), mArmor, [sx, 0.15, 0], tank.hull);
+        mk(new THREE.BoxGeometry(0.44, 0.2, 0.95), mAccent, [sx, 0.3, -HL * 0.52], tank.hull); // ящик ЗИП сзади
+        mk(new THREE.BoxGeometry(0.46, 0.05, 0.99), mSteel, [sx, 0.42, -HL * 0.52], tank.hull); // его крышка
+        const drum = mk(new THREE.CylinderGeometry(0.17, 0.17, 0.6, 12), mAccent, [side * HW * 0.55, 0.44, -HL * 0.84], tank.hull);
         drum.rotation.z = Math.PI / 2;
+        // Выхлопная труба вдоль борта к корме
+        const exh = mk(new THREE.CylinderGeometry(0.09, 0.09, HL * 1.1, 10), mDarkSteel, [side * (HW + 0.02), 0.3, -HL * 0.35], tank.hull);
+        exh.rotation.x = Math.PI / 2;
     });
+    const glacis = mk(new THREE.BoxGeometry(V.hullW * 0.74, 0.07, 0.85), mArmor, [0, 0.4, HL * 0.6], tank.hull);
+    glacis.rotation.x = -0.48;
+    // Буксирный трос вдоль правого борта (провисающий)
+    const cableCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(V.trackX + 0.3, 0.18, HL * 0.72),
+        new THREE.Vector3(V.trackX + 0.34, 0.02, HL * 0.25),
+        new THREE.Vector3(V.trackX + 0.34, 0.0, -HL * 0.3),
+        new THREE.Vector3(V.trackX + 0.3, 0.16, -HL * 0.72)
+    ]);
+    mk(new THREE.TubeGeometry(cableCurve, 20, 0.035, 6), mDarkSteel, [0, 0, 0], tank.hull);
 
-    const mLamp = new THREE.MeshStandardMaterial({ color: 0xfff200, emissive: 0xffeaa7, emissiveIntensity: 2.6, roughness: 0.35 });
-    const mTail = new THREE.MeshStandardMaterial({ color: 0xff3f34, emissive: 0xff3f34, emissiveIntensity: 1.9, roughness: 0.4 });
-    [-0.68, 0.68].forEach(lx => {
-        const l = mk(new THREE.CylinderGeometry(0.11, 0.13, 0.12, 10), mLamp, [lx, 0.28, 1.38], tank.hull);
+    // Бортовые экраны (сегменты-«юбки») у стандарта и тяжёлого
+    if (V.skirts) {
+        [-1, 1].forEach(side => {
+            for (let i = 0; i < 3; i++) {
+                const z = (i - 1) * (V.trackL / 3);
+                mk(new THREE.BoxGeometry(0.06, 0.36, V.trackL / 3 - 0.14), mAccent, [side * (V.trackX + 0.26), -0.06, z], tank.hull);
+            }
+        });
+    }
+    // Динамическая защита на лоб корпуса — только у тяжёлого
+    if (tank.variant === 'heavy') {
+        for (let i = 0; i < 4; i++) {
+            const bx = (i - 1.5) * HW * 0.42;
+            const blk = mk(new THREE.BoxGeometry(0.42, 0.1, 0.55), mAccent, [bx, 0.44, HL * 0.66], tank.hull);
+            blk.rotation.x = -0.48;
+        }
+    }
+
+    // Фары с защитной решёткой, задние фонари
+    const lampX = HW * 0.82;
+    [-1, 1].forEach(side => {
+        const lx = side * lampX;
+        const l = mk(new THREE.CylinderGeometry(0.11, 0.13, 0.12, 10), mLamp, [lx, 0.28, HL * 0.84], tank.hull);
         l.rotation.x = Math.PI / 2;
-        mk(new THREE.BoxGeometry(0.28, 0.1, 0.07), mTail, [lx * 1.1, 0.24, -1.62], tank.hull);
+        [-0.08, 0, 0.08].forEach(off => mk(new THREE.BoxGeometry(0.03, 0.24, 0.03), mDarkSteel, [lx + off, 0.28, HL * 0.84 + 0.09], tank.hull));
+        mk(new THREE.BoxGeometry(0.28, 0.1, 0.07), mTail, [lx * 1.1, 0.24, -HL * 0.99], tank.hull);
     });
+    // Настоящий луч фар — только у игрока (один спот без тени, в дождь виден)
+    if (tank.isPlayer) {
+        const beam = new THREE.SpotLight(0xffe6b0, 1.6, 30, 0.52, 0.65, 1.4);
+        beam.position.set(0, 0.35, HL * 0.9);
+        const beamTarget = new THREE.Object3D();
+        beamTarget.position.set(0, -0.4, 14);
+        tank.hull.add(beamTarget);
+        beam.target = beamTarget;
+        tank.hull.add(beam);
+    }
 
+    // Гусеницы: лента с траками (track-текстура), катки и ведущие колёса по варианту
+    const TL = V.trackL / 3.12;
     const trackShape = new THREE.Shape();
-    trackShape.moveTo(-1.28, -0.52); trackShape.lineTo(1.28, -0.52); trackShape.lineTo(1.56, -0.22);
-    trackShape.lineTo(1.48, -0.02); trackShape.lineTo(-1.48, -0.02); trackShape.lineTo(-1.56, -0.22); trackShape.closePath();
-
+    trackShape.moveTo(-1.28 * TL, -0.52); trackShape.lineTo(1.28 * TL, -0.52); trackShape.lineTo(1.56 * TL, -0.22);
+    trackShape.lineTo(1.48 * TL, -0.02); trackShape.lineTo(-1.48 * TL, -0.02); trackShape.lineTo(-1.56 * TL, -0.22); trackShape.closePath();
     const trackHole = new THREE.Path();
-    trackHole.moveTo(-1.24, -0.45); trackHole.lineTo(1.24, -0.45); trackHole.lineTo(1.46, -0.21);
-    trackHole.lineTo(1.40, -0.09); trackHole.lineTo(-1.40, -0.09); trackHole.lineTo(-1.46, -0.21); trackHole.closePath();
+    trackHole.moveTo(-1.24 * TL, -0.45); trackHole.lineTo(1.24 * TL, -0.45); trackHole.lineTo(1.46 * TL, -0.21);
+    trackHole.lineTo(1.40 * TL, -0.09); trackHole.lineTo(-1.40 * TL, -0.09); trackHole.lineTo(-1.46 * TL, -0.21); trackHole.closePath();
     trackShape.holes.push(trackHole);
-
     const trackGeo = new THREE.ExtrudeGeometry(trackShape, { depth: 0.38, bevelEnabled: false });
     trackGeo.translate(0, 0, -0.19);
     trackGeo.rotateY(-Math.PI / 2);
 
+    const wheelR = 0.23 * (V.hullW / 1.66);
     tank.wheels = [];
-    [-1.08, 1.08].forEach(tx => {
-        mk(trackGeo, mRubber, [tx, 0, 0], tank.hull);
-        [-1.15, -0.58, 0, 0.58, 1.15].forEach(wz => {
-            const w = mk(new THREE.CylinderGeometry(0.23, 0.23, 0.36, 12), mMudParts, [tx, -0.29, wz], tank.hull);
+    [-1, 1].forEach(side => {
+        const tx = side * V.trackX;
+        mk(trackGeo, mTrack, [tx, 0, 0], tank.hull);
+        [-0.37, -0.185, 0, 0.185, 0.37].forEach(fz => {
+            const w = mk(new THREE.CylinderGeometry(wheelR, wheelR, 0.36, 14), mMudParts, [tx, -0.52 + wheelR, fz * V.trackL], tank.hull);
             w.rotation.z = Math.PI / 2;
-            mk(new THREE.CylinderGeometry(0.11, 0.11, 0.38, 8), mAccent, [0, 0, 0], w);
+            mk(new THREE.CylinderGeometry(0.11, 0.11, 0.4, 8), mAccent, [0, 0, 0], w);
             tank.wheels.push(w);
         });
-        [-1.42, 1.42].forEach(sz => {
-            const sp = mk(new THREE.CylinderGeometry(0.21, 0.21, 0.36, 10), mSteel, [tx, -0.18, sz], tank.hull);
+        [-0.455, 0.455].forEach(fz => {
+            const sp = mk(new THREE.CylinderGeometry(wheelR * 0.92, wheelR * 0.92, 0.36, 10), mSteel, [tx, -0.18, fz * V.trackL], tank.hull);
             sp.rotation.z = Math.PI / 2;
             tank.wheels.push(sp);
         });
     });
+    tank.suspOffsets = [
+        new THREE.Vector3(-V.trackX, 0, V.trackL * 0.38),
+        new THREE.Vector3(V.trackX, 0, V.trackL * 0.38),
+        new THREE.Vector3(-V.trackX, 0, -V.trackL * 0.38),
+        new THREE.Vector3(V.trackX, 0, -V.trackL * 0.38)
+    ];
+    tank.collideR = V.trackX + 0.68;
+    tank.muzzleZ = V.barrelLen + 0.23;
 
+    // Башня по варианту
     tank.turret = new THREE.Group();
     tank.turret.position.set(0, 0.44, -0.08);
     tank.hull.add(tank.turret);
 
     const tShape = new THREE.Shape();
-    tShape.moveTo(-0.46, 0.72); tShape.lineTo(0.46, 0.72); tShape.lineTo(0.76, 0.24);
-    tShape.lineTo(0.68, -0.68); tShape.lineTo(0.36, -0.92); tShape.lineTo(-0.36, -0.92);
-    tShape.lineTo(-0.68, -0.68); tShape.lineTo(-0.76, 0.24); tShape.closePath();
-
+    tShape.moveTo(-0.46 * TS, 0.72 * TS); tShape.lineTo(0.46 * TS, 0.72 * TS); tShape.lineTo(0.76 * TS, 0.24 * TS);
+    tShape.lineTo(0.68 * TS, -0.68 * TS); tShape.lineTo(0.36 * TS, -0.92 * TS); tShape.lineTo(-0.36 * TS, -0.92 * TS);
+    tShape.lineTo(-0.68 * TS, -0.68 * TS); tShape.lineTo(-0.76 * TS, 0.24 * TS); tShape.closePath();
     const turretGeo = new THREE.ExtrudeGeometry(tShape, {
-        depth: 0.44, bevelEnabled: true, bevelSegments: 3, steps: 1, bevelSize: 0.12, bevelThickness: 0.12
+        depth: 0.44 * TS, bevelEnabled: true, bevelSegments: 3, steps: 1, bevelSize: 0.12 * TS, bevelThickness: 0.12 * TS
     });
     turretGeo.rotateX(Math.PI / 2);
     mk(turretGeo, mArmor, [0, 0.52, 0], tank.turret);
 
-    mk(new THREE.CylinderGeometry(0.24, 0.28, 0.16, 14), mAccent, [-0.28, 0.68, -0.25], tank.turret);
-    mk(new THREE.CylinderGeometry(0.18, 0.2, 0.08, 12), mSteel, [0.28, 0.65, -0.2], tank.turret);
-    mk(new THREE.CylinderGeometry(0.012, 0.022, 1.35, 6), mSteel, [-0.42, 1.25, -0.78], tank.turret);
+    // Командирская башенка с люком и перископами, люк заряжающего
+    mk(new THREE.CylinderGeometry(0.26 * TS, 0.29 * TS, 0.17 * TS, 14), mAccent, [-0.28 * TS, 0.66 * TS, -0.25 * TS], tank.turret);
+    mk(new THREE.CylinderGeometry(0.24 * TS, 0.24 * TS, 0.05, 14), mArmor, [-0.28 * TS, 0.77 * TS, -0.25 * TS], tank.turret);
+    mk(new THREE.CylinderGeometry(0.18 * TS, 0.2 * TS, 0.08, 12), mSteel, [0.28 * TS, 0.64 * TS, -0.2 * TS], tank.turret);
+    [-0.16, 0.16].forEach(off => mk(new THREE.BoxGeometry(0.18 * TS, 0.1 * TS, 0.12), mGlass, [off * TS - 0.28 * TS, 0.72 * TS, 0.05 * TS], tank.turret));
+    // Антенна, рулон брезента сзади, запасные звенья гусеницы на левом борту башни
+    const ant = mk(new THREE.CylinderGeometry(0.012, 0.022, 1.35 * TS, 6), mSteel, [-0.42 * TS, 1.2 * TS, -0.78 * TS], tank.turret);
+    ant.rotation.z = 0.07;
+    const tarp = mk(new THREE.CylinderGeometry(0.13 * TS, 0.13 * TS, 0.9 * TS, 10), mMudParts, [0.05 * TS, 0.58 * TS, -0.74 * TS], tank.turret);
+    tarp.rotation.z = Math.PI / 2;
+    for (let i = 0; i < 4; i++) {
+        mk(new THREE.BoxGeometry(0.06, 0.17 * TS, 0.3 * TS), mTrack, [-0.79 * TS, 0.4 * TS, (-0.45 + i * 0.3) * TS], tank.turret);
+    }
+    // Блоки динамической защиты на скулах башни — тяжёлый вариант
+    if (tank.variant === 'heavy') {
+        [-1, 1].forEach(side => {
+            const blk = mk(new THREE.BoxGeometry(0.34 * TS, 0.2 * TS, 0.09), mAccent, [side * 0.52 * TS, 0.48 * TS, 0.6 * TS], tank.turret);
+            blk.rotation.x = -0.42;
+            blk.rotation.y = side * 0.25;
+        });
+    }
+    // Бортовой номер/метка варианта — краска, двусторонняя
+    if (tank.mark) {
+        const mc = document.createElement('canvas'); mc.width = 256; mc.height = 128;
+        const mg = mc.getContext('2d');
+        mg.font = '900 80px Arial'; mg.textAlign = 'center'; mg.textBaseline = 'middle';
+        mg.fillStyle = 'rgba(0,0,0,0.5)'; mg.fillText(tank.mark, 131, 69);
+        mg.fillStyle = tank.team === 'enemy' ? '#ffd9d4' : '#eaffea'; mg.fillText(tank.mark, 128, 65);
+        const markTex = new THREE.CanvasTexture(mc); markTex.encoding = THREE.sRGBEncoding;
+        const mMark = new THREE.MeshStandardMaterial({ map: markTex, transparent: true, roughness: 0.55, metalness: 0.15, envMapIntensity: 0.9, polygonOffset: true, polygonOffsetFactor: -1 });
+        applyAerialPerspective(mMark);
+        [-1, 1].forEach(side => {
+            const decal = new THREE.Mesh(new THREE.PlaneGeometry(0.85 * TS, 0.42 * TS), mMark);
+            decal.position.set(side * 0.83 * TS, 0.42, -0.05);
+            decal.rotation.y = side * Math.PI / 2;
+            tank.turret.add(decal);
+        });
+    }
 
     tank.pivot = new THREE.Group();
-    tank.pivot.position.set(0, 0.32, 0.78);
+    tank.pivot.position.set(0, 0.32, 0.78 * TS);
     tank.turret.add(tank.pivot);
     tank.barrel = new THREE.Group();
     tank.pivot.add(tank.barrel);
 
-    const mantlet = mk(new THREE.CylinderGeometry(0.24, 0.26, 0.56, 12), mAccent, [0, 0, 0.06], tank.barrel);
+    const mantlet = mk(new THREE.CylinderGeometry(0.24 * BR, 0.27 * BR, 0.56 * TS, 12), mAccent, [0, 0, 0.06], tank.barrel);
     mantlet.rotation.z = Math.PI / 2;
-    const gunTube = mk(new THREE.CylinderGeometry(0.085, 0.125, 2.05, 14), mArmor, [0, 0, 1.05], tank.barrel);
+    const gunTube = mk(new THREE.CylinderGeometry(0.085 * BR, 0.125 * BR, V.barrelLen, 16), mArmor, [0, 0, V.barrelLen / 2 + 0.03], tank.barrel);
     gunTube.rotation.x = Math.PI / 2;
-    const fume = mk(new THREE.CylinderGeometry(0.135, 0.135, 0.36, 14), mSteel, [0, 0, 1.18], tank.barrel);
+    [0.35, 0.6, 0.85].forEach(f => { // теплозащитные муфты ствола
+        const sleeve = mk(new THREE.CylinderGeometry(0.125 * BR, 0.125 * BR, 0.18, 14), mAccent, [0, 0, V.barrelLen * f], tank.barrel);
+        sleeve.rotation.x = Math.PI / 2;
+    });
+    const fume = mk(new THREE.CylinderGeometry(0.135 * BR, 0.135 * BR, 0.36, 14), mSteel, [0, 0, V.barrelLen * 0.58], tank.barrel);
     fume.rotation.x = Math.PI / 2;
-    mk(new THREE.BoxGeometry(0.22, 0.17, 0.32), mRubber, [0, 0, 2.12], tank.barrel);
+    mk(new THREE.BoxGeometry(0.22 * BR, 0.17 * BR, 0.32), mDarkSteel, [0, 0, V.barrelLen + 0.07], tank.barrel); // дульный тормоз
+    const bore = new THREE.Mesh(new THREE.CircleGeometry(0.06 * BR, 12), mBore); // тёмный канал ствола
+    bore.position.set(0, 0, V.barrelLen + 0.235);
+    tank.barrel.add(bore);
 }
 
 class Tank {
     constructor(opt) {
-        const specs = opt.isPlayer ? PLAYER_SPECS : BOT_SPECS;
+        const specs = variantSpecs(opt.isPlayer ? PLAYER_SPECS : BOT_SPECS, opt.variant);
         Object.assign(this, opt, { specs, hp: specs.hp, alive: true, pos: new THREE.Vector3(opt.x, 1.2, opt.z), spawn: new THREE.Vector3(opt.x, 1.2, opt.z),
             vel: new THREE.Vector3(), yawVel: 0, pitch: 0, pitchVel: 0, roll: 0, rollVel: 0, vVel: 0,
             turretYaw: 0, barrelPitch: 0, recoil: 0, cd: 0, dustT: Math.random() * 0.1,
@@ -182,7 +322,7 @@ class Tank {
         if (Math.abs(this.pos.z) > lim) { this.pos.z = Math.sign(this.pos.z) * lim; this.vel.z *= -0.3; }
 
         for (let o of obstacles) {
-            const r = 1.65, minX = o.x - o.hw - r, maxX = o.x + o.hw + r, minZ = o.z - o.hd - r, maxZ = o.z + o.hd + r;
+            const r = this.collideR || 1.65, minX = o.x - o.hw - r, maxX = o.x + o.hw + r, minZ = o.z - o.hd - r, maxZ = o.z + o.hd + r;
             if (this.pos.x > minX && this.pos.x < maxX && this.pos.z > minZ && this.pos.z < maxZ) {
                 const pL = this.pos.x - minX, pR = maxX - this.pos.x, pT = this.pos.z - minZ, pB = maxZ - this.pos.z;
                 const m = Math.min(pL, pR, pT, pB);
@@ -196,7 +336,7 @@ class Tank {
         let fy = -28, tp = 0, tr = 0;
         const eul = new THREE.Euler(this.pitch, this.yaw, this.roll, 'YXZ');
         for (let i = 0; i < 4; i++) {
-            const off = wheelOffsets[i], wp = off.clone().applyEuler(eul).add(this.pos);
+            const off = (this.suspOffsets || wheelOffsets)[i], wp = off.clone().applyEuler(eul).add(this.pos);
             const comp = 0.85 - (wp.y - getGroundY(wp.x, wp.z));
             if (comp > 0) {
                 const sf = Math.max(0, comp * 140 - (this.vVel - this.pitchVel * off.z + this.rollVel * off.x) * 14);
@@ -220,7 +360,7 @@ class Tank {
                 this.dustT = 0.08 + Math.random() * 0.05;
                 const rear = this.pos.clone().addScaledVector(fwd, -1.7);
                 rear.y = getGroundY(rear.x, rear.z) + 0.35;
-                spawnFxSprite(rear, { color: 0xcbb489, size: 0.85, life: 0.55, opacity: 0.26, additive: false, grow: 1.6, vel: new THREE.Vector3((Math.random() - 0.5) * 0.8, 0.7 + Math.random() * 0.5, (Math.random() - 0.5) * 0.8) });
+                spawnFxSprite(rear, { color: 0x6f6250, size: 0.8, life: 0.6, opacity: 0.34, additive: false, grow: 1.7, vel: new THREE.Vector3((Math.random() - 0.5) * 0.8, 0.9 + Math.random() * 0.5, (Math.random() - 0.5) * 0.8) }); // дождь: мокрые брызги грязи
             }
         }
 
@@ -252,7 +392,7 @@ class Tank {
         const sp = this.specs;
         this.cd = sp.reload; this.recoil = 0.42;
         this.root.updateMatrixWorld();
-        const mzl = new THREE.Vector3(0,0,2.28), br = new THREE.Vector3(0,0,0);
+        const mzl = new THREE.Vector3(0, 0, this.muzzleZ || 2.28), br = new THREE.Vector3(0, 0, 0);
         this.barrel.localToWorld(mzl); this.barrel.localToWorld(br);
         const dir = new THREE.Vector3().subVectors(mzl, br).normalize();
 

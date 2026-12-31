@@ -3,14 +3,16 @@
 // --- ПРОЦЕДУРНЫЕ PBR-ТЕКСТУРЫ ---
 function createPBRMaps(type, c1, c2) {
     const size = type === 'field' ? 512 : 256;
-    const cAlb = document.createElement('canvas'), cBum = document.createElement('canvas'), cRgh = document.createElement('canvas');
-    cAlb.width = cBum.width = cRgh.width = size;
-    cAlb.height = cBum.height = cRgh.height = size;
-    const a = cAlb.getContext('2d'), b = cBum.getContext('2d'), r = cRgh.getContext('2d');
+    const cAlb = document.createElement('canvas'), cBum = document.createElement('canvas'), cRgh = document.createElement('canvas'), cMet = document.createElement('canvas');
+    cAlb.width = cBum.width = cRgh.width = cMet.width = size;
+    cAlb.height = cBum.height = cRgh.height = cMet.height = size;
+    const a = cAlb.getContext('2d'), b = cBum.getContext('2d'), r = cRgh.getContext('2d'), m = cMet.getContext('2d');
 
     a.fillStyle = '#' + c1.toString(16).padStart(6, '0'); a.fillRect(0, 0, size, size);
     b.fillStyle = '#808080'; b.fillRect(0, 0, size, size);
     r.fillStyle = type === 'armor' ? '#d8d8d8' : '#ebebeb'; r.fillRect(0, 0, size, size);
+    // Металличность: крашеная броня — почти диэлектрик, голый металл на сколах/царапинах — яркий.
+    m.fillStyle = type === 'armor' ? '#2e2e2e' : (type === 'track' ? '#555555' : '#141414'); m.fillRect(0, 0, size, size);
 
     if (type === 'armor') {
         a.fillStyle = '#' + c2.toString(16).padStart(6, '0');
@@ -41,6 +43,71 @@ function createPBRMaps(type, c1, c2) {
         for (let x = 16; x < size; x += 32) {
             b.fillStyle = '#c8c8c8'; b.beginPath(); b.arc(x, 12, 2.2, 0, Math.PI * 2); b.fill();
             b.beginPath(); b.arc(x, size - 12, 2.2, 0, Math.PI * 2); b.fill();
+        }
+        // --- Реалистичная броня: камуфляж, швы, заклёпки, сколы до металла, ржавчина, мокрые пятна ---
+        let aseed = 424243;
+        const arand = () => { aseed = (aseed * 16807) % 2147483647; return (aseed - 1) / 2147483646; };
+        const cAccentHex = '#' + c2.toString(16).padStart(6, '0');
+        // Камуфляжные пятна неправильной формы (кластеры эллипсов)
+        for (let i = 0; i < 26; i++) {
+            const cx = arand() * size, cy = arand() * size;
+            a.fillStyle = i % 3 === 0 ? cAccentHex : 'rgba(30,34,28,0.55)';
+            for (let j = 0; j < 4; j++) {
+                a.beginPath();
+                a.ellipse(cx + (arand() - 0.5) * 46, cy + (arand() - 0.5) * 30, 16 + arand() * 30, 9 + arand() * 18, arand() * Math.PI, 0, Math.PI * 2);
+                a.fill();
+            }
+            r.fillStyle = 'rgba(200,200,200,0.35)';
+            r.beginPath(); r.ellipse(cx, cy, 34, 20, arand() * Math.PI, 0, Math.PI * 2); r.fill();
+        }
+        // Швы броневых плит + заклёпки вдоль них
+        for (let x = 32; x < size; x += 64) {
+            a.fillStyle = 'rgba(12,14,12,0.5)'; a.fillRect(x, 0, 2, size);
+            a.fillStyle = 'rgba(255,255,255,0.10)'; a.fillRect(x + 2, 0, 1, size);
+            b.fillStyle = '#3a3a3a'; b.fillRect(x, 0, 2, size);
+            for (let y = 10; y < size; y += 18) {
+                a.fillStyle = 'rgba(210,214,210,0.5)'; a.beginPath(); a.arc(x + 7, y, 1.6, 0, Math.PI * 2); a.fill();
+                b.fillStyle = '#d8d8d8'; b.beginPath(); b.arc(x + 7, y, 1.8, 0, Math.PI * 2); b.fill();
+                m.fillStyle = '#9a9a9a'; m.beginPath(); m.arc(x + 7, y, 1.6, 0, Math.PI * 2); m.fill();
+            }
+        }
+        for (let y = 48; y < size; y += 96) {
+            a.fillStyle = 'rgba(12,14,12,0.45)'; a.fillRect(0, y, size, 2);
+            b.fillStyle = '#404040'; b.fillRect(0, y, size, 2);
+        }
+        // Сколы краски до голого металла: светлое пятно + яркая металличность
+        for (let i = 0; i < 170; i++) {
+            const x = arand() * size, y = arand() * size, w = 2 + arand() * 6, h = 1.5 + arand() * 4;
+            a.fillStyle = 'rgba(178,184,188,0.75)'; a.fillRect(x, y, w, h);
+            m.fillStyle = '#e2e2e2'; m.fillRect(x, y, w, h);
+            r.fillStyle = '#7a7a7a'; r.fillRect(x, y, w, h);
+            b.fillStyle = '#5a5a5a'; b.fillRect(x, y, w, h);
+        }
+        // Царапины до металла
+        for (let i = 0; i < 90; i++) {
+            const x = arand() * size, y = arand() * size, ang = arand() * Math.PI, len = 6 + arand() * 26;
+            const dx = Math.cos(ang) * len, dy = Math.sin(ang) * len;
+            a.strokeStyle = 'rgba(195,200,204,0.7)'; a.lineWidth = 1;
+            a.beginPath(); a.moveTo(x, y); a.lineTo(x + dx, y + dy); a.stroke();
+            m.strokeStyle = '#dcdcdc'; m.beginPath(); m.moveTo(x, y); m.lineTo(x + dx, y + dy); m.stroke();
+            b.strokeStyle = '#4a4a4a'; b.beginPath(); b.moveTo(x, y); b.lineTo(x + dx, y + dy); b.stroke();
+        }
+        // Ржавые потёки
+        for (let i = 0; i < 42; i++) {
+            const x = arand() * size, y = arand() * size, len = 14 + arand() * 44, w = 1.5 + arand() * 2.5;
+            const gr = a.createLinearGradient(0, y, 0, y + len);
+            gr.addColorStop(0, 'rgba(122,72,40,0.55)'); gr.addColorStop(1, 'rgba(122,72,40,0)');
+            a.fillStyle = gr; a.fillRect(x, y, w, len);
+            r.fillStyle = 'rgba(240,240,240,0.5)'; r.fillRect(x, y, w, len);
+            m.fillStyle = '#0a0a0a'; m.fillRect(x, y, w, len);
+        }
+        // Мокрые пятна: темнее в альбедо, гладче (блестят в отражениях)
+        for (let i = 0; i < 30; i++) {
+            const x = arand() * size, y = arand() * size, rad = 18 + arand() * 44;
+            a.fillStyle = 'rgba(24,30,28,0.20)';
+            a.beginPath(); a.ellipse(x, y, rad, rad * 0.7, arand() * Math.PI, 0, Math.PI * 2); a.fill();
+            r.fillStyle = '#484848';
+            r.beginPath(); r.ellipse(x, y, rad, rad * 0.7, 0, 0, Math.PI * 2); r.fill();
         }
     } else if (type === 'wood') {
         const logs = 8, lh = size / logs;
@@ -94,6 +161,36 @@ function createPBRMaps(type, c1, c2) {
                 a.lineWidth = 1;
                 a.beginPath(); a.moveTo(x + cw * 0.35, y + 2); a.lineTo(x + cw * 0.35, y + rh - 2); a.stroke();
             }
+        }
+    } else if (type === 'track') {
+        // Гусеничная лента: поперечные траки с болтами и центральной направляющей
+        const plates = 6, pw = size / plates;
+        for (let i = 0; i < plates; i++) {
+            const x = i * pw;
+            const gradA = a.createLinearGradient(x, 0, x + pw, 0);
+            gradA.addColorStop(0, '#241e18'); gradA.addColorStop(0.5, '#4a4034'); gradA.addColorStop(1, '#211b15');
+            a.fillStyle = gradA; a.fillRect(x, 0, pw, size);
+            const gradB = b.createLinearGradient(x, 0, x + pw, 0);
+            gradB.addColorStop(0, '#2a2a2a'); gradB.addColorStop(0.5, '#c2c2c2'); gradB.addColorStop(1, '#222222');
+            b.fillStyle = gradB; b.fillRect(x, 0, pw, size);
+            r.fillStyle = '#c8c8c8'; r.fillRect(x, 0, pw, size);
+            m.fillStyle = '#6a6a6a'; m.fillRect(x, 0, pw, size);
+            a.fillStyle = '#171310'; a.fillRect(x, 0, 3, size);
+            b.fillStyle = '#101010'; b.fillRect(x, 0, 3, size);
+            // центральная направляющая (гребень)
+            a.fillStyle = '#5a5042'; a.fillRect(x + pw * 0.38, size * 0.3, pw * 0.24, size * 0.4);
+            b.fillStyle = '#e0e0e0'; b.fillRect(x + pw * 0.38, size * 0.3, pw * 0.24, size * 0.4);
+            // болты по краям трака
+            [[0.16, 0.14], [0.84, 0.14], [0.16, 0.86], [0.84, 0.86]].forEach(([fx, fy]) => {
+                a.fillStyle = '#7a7264'; a.beginPath(); a.arc(x + pw * fx, size * fy, 5, 0, Math.PI * 2); a.fill();
+                b.fillStyle = '#e8e8e8'; b.beginPath(); b.arc(x + pw * fx, size * fy, 5, 0, Math.PI * 2); b.fill();
+                m.fillStyle = '#c8c8c8'; m.beginPath(); m.arc(x + pw * fx, size * fy, 5, 0, Math.PI * 2); m.fill();
+            });
+        }
+        for (let i = 0; i < 700; i++) { // налипшая грязь
+            const x = (i * 67) % size, y = (i * 113) % size, rad = 1.5 + (i % 6);
+            a.fillStyle = i % 2 ? 'rgba(92,74,52,0.6)' : 'rgba(58,46,32,0.6)';
+            a.beginPath(); a.arc(x, y, rad, 0, Math.PI * 2); a.fill();
         }
     } else if (type === 'field') {
         let seed = 1337;
@@ -152,12 +249,16 @@ function createPBRMaps(type, c1, c2) {
     const map = new THREE.CanvasTexture(cAlb); map.encoding = THREE.sRGBEncoding;
     const bumpMap = new THREE.CanvasTexture(cBum);
     const roughnessMap = new THREE.CanvasTexture(cRgh);
-    [map, bumpMap, roughnessMap].forEach(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; });
-    return { map, bumpMap, roughnessMap };
+    const metalnessMap = new THREE.CanvasTexture(cMet);
+    [map, bumpMap, roughnessMap, metalnessMap].forEach(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; });
+    return { map, bumpMap, roughnessMap, metalnessMap };
 }
 
 const fieldMaps = createPBRMaps('field', 0x7a8a4c, 0x8c7356);
-[fieldMaps.map, fieldMaps.bumpMap, fieldMaps.roughnessMap].forEach(t => t.repeat.set(34, 34));
+[fieldMaps.map, fieldMaps.bumpMap, fieldMaps.roughnessMap, fieldMaps.metalnessMap].forEach(t => t.repeat.set(34, 34));
 const woodMaps = createPBRMaps('wood', 0x8c5e3c, 0x5a3a22);
 const roofMaps = createPBRMaps('roof', 0x5c4033, 0x3e2a20);
-[roofMaps.map, roofMaps.bumpMap, roofMaps.roughnessMap].forEach(t => t.repeat.set(2.5, 2));
+[roofMaps.map, roofMaps.bumpMap, roofMaps.roughnessMap, roofMaps.metalnessMap].forEach(t => t.repeat.set(2.5, 2));
+
+const trackMaps = createPBRMaps('track', 0x2c2620, 0x4a4034);
+[trackMaps.map, trackMaps.bumpMap, trackMaps.roughnessMap, trackMaps.metalnessMap].forEach(t => t.repeat.set(3, 1));
