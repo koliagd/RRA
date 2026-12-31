@@ -7,6 +7,7 @@
     click: 'audio/click.mp3',
     jump: 'audio/jump.mp3',
     whoosh: 'audio/whoosh.mp3',
+    swoosh: 'audio/swoosh.mp3',
     land: 'audio/land.mp3',
     collect: 'audio/collect.mp3',
     orb: 'audio/orb.mp3',
@@ -55,7 +56,7 @@
     play, setRoll, files: FILES,
     click: () => play('click', .7),
     jump: () => play('jump', .8),
-    whoosh: () => play('whoosh', .5),
+    whoosh: () => play(Math.random() < .5 ? 'whoosh' : 'swoosh', .5), // два файла пользователя — случайный вариант
     land: imp => play('land', Math.min(1, .3 + (imp || 0) * .04)),
     collect: () => play('collect', .9),
     orb: () => play('orb', .9),
