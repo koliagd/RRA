@@ -190,6 +190,7 @@ function buildProceduralTank(tank) {
         new THREE.Vector3(V.trackX, 0, -V.trackL * 0.38)
     ];
     tank.collideR = V.trackX + 0.68;
+    tank.hitHalf = { x: V.trackX + 0.35, z: HL + 0.18 }; // ориентированный хитбокс корпуса: снаряды пробивают со всех сторон — лоб, борт, корма, башня
     tank.muzzleZ = V.barrelLen + 0.23;
 
     // Башня по варианту
@@ -409,6 +410,7 @@ class Tank {
 
     damage(amt, attacker) {
         if (!this.alive) return;
+        this.lastHitAt = performance.now(); // бот-«трусишка» услышит попадание и дёрнется/убежит
         this.hp -= amt;
         if (this.isPlayer) updateHUD(); else this.drawHp();
         if (!this.isPlayer && attacker) {
