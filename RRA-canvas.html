@@ -508,17 +508,28 @@ textarea::placeholder{color:#6f8198}
   // предыдущей VP-матрицей камеры даёт экранный вектор скорости каждого пикселя, 16 тапов
   // вдоль него. Motion blur самого яблока — отдельно в js/actors.js: velocity-based
   // подкадровый шлейф по истории поз яблока (на месте яблоко остаётся полностью чётким).
-  // Игра рендерится в полный FPS; в 24 FPS сэмплируется только яблоко (velocity-trail в actors.js).
+  // Плюс shutter-смаз всего движущегося на частоте экрана: накопленные прошлые кадры
+  // подмешиваются с маской по разнице с текущим кадром — движется = смазано, стоит = чётко.
   // Финал: ACES, насыщенность, контраст, виньетка, гамма в sRGB.
   // Свечения (bloom) нет специально. Включается автоматически; ?fx=off — прямой рендер.
   const FS_VERT = `
     varying vec2 vUv;
     void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
   `;
+  const ACC_FRAG = `
+    uniform sampler2D tScene; uniform sampler2D tAcc; uniform float uReset; uniform float uKeep;
+    varying vec2 vUv;
+    void main(){
+      vec3 s = texture2D(tScene, vUv).rgb;
+      vec3 t = texture2D(tAcc, vUv).rgb;
+      vec3 c = uReset > 0.5 ? s : mix(s, t, uKeep);
+      gl_FragColor = vec4(c, 1.0);
+    }
+  `;
   const FINAL_FRAG = `
-    uniform sampler2D tScene; uniform sampler2D tDepth;
+    uniform sampler2D tScene; uniform sampler2D tAcc; uniform sampler2D tDepth;
     uniform mat4 uPrevVP; uniform mat4 uInvProj; uniform mat4 uInvView;
-    uniform vec2 uResolution; uniform float uHasPrev; uniform float uMotionStrength;
+    uniform vec2 uResolution; uniform float uHasPrev; uniform float uMotionStrength; uniform float uAccStrength;
     uniform float uHDR; uniform float uExposure;
     varying vec2 vUv;
     vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
@@ -559,6 +570,12 @@ textarea::placeholder{color:#6f8198}
           }
         }
       }
+      if (uHasPrev > 0.5 && uAccStrength > 0.003) { // смаз всего движущегося на частоте экрана (маска — разница кадров)
+        vec3 acc = texture2D(tAcc, vUv).rgb;
+        float diff = length(cur - acc);
+        float mw = clamp(diff * 2.5, 0.0, 1.0) * uAccStrength;
+        col = mix(col, acc, mw);
+      }
       col = toDisplay(col);
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = mix(vec3(luma), col, 1.14);
@@ -586,14 +603,15 @@ textarea::placeholder{color:#6f8198}
       this.fsQuad.frustumCulled = false;
       this.fsScene.add(this.fsQuad);
       const fsMat = (uniforms, frag) => new THREE.ShaderMaterial({ uniforms, vertexShader: FS_VERT, fragmentShader: frag, depthTest: false, depthWrite: false });
+      this.accMat = fsMat({ tScene: { value: null }, tAcc: { value: null }, uReset: { value: 1 }, uKeep: { value: 0.6 } }, ACC_FRAG);
       this.finalMat = fsMat({
-        tScene: { value: null }, tDepth: { value: null },
+        tScene: { value: null }, tAcc: { value: null }, tDepth: { value: null },
         uPrevVP: { value: this.prevVP }, uInvProj: { value: new THREE.Matrix4() }, uInvView: { value: new THREE.Matrix4() },
         uResolution: { value: new THREE.Vector2(1, 1) }, uHasPrev: { value: 0 },
-        uMotionStrength: { value: 1.0 },
+        uMotionStrength: { value: 1.0 }, uAccStrength: { value: 0.45 },
         uHDR: { value: this.hdr ? 1 : 0 }, uExposure: { value: this.hdr ? 0.60 : 1.0 } // 0.60: заметно темнее, без выбеленной картинки
       }, FINAL_FRAG);
-      this.sceneRT = null;
+      this.sceneRT = null; this.accRTs = []; this.accIdx = 0; // накопление прошлых кадров для shutter-смаза (ping-pong)
     }
     makeRT(w, h, depth) {
       const o = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: this.rtType, depthBuffer: !!depth, stencilBuffer: false };
@@ -606,7 +624,10 @@ textarea::placeholder{color:#6f8198}
       this.w = w; this.h = h;
       const dispose = rt => { if (rt) { if (rt.depthTexture) rt.depthTexture.dispose(); rt.dispose(); } };
       dispose(this.sceneRT);
+      this.accRTs.forEach(dispose);
       this.sceneRT = this.makeRT(w, h, true);
+      this.accRTs = [this.makeRT(w, h, false), this.makeRT(w, h, false)];
+      this.accIdx = 0;
       this.hasPrev = false;
       const U = this.finalMat.uniforms;
       U.tScene.value = this.sceneRT.texture; U.tDepth.value = this.sceneRT.depthTexture;
@@ -622,7 +643,17 @@ textarea::placeholder{color:#6f8198}
       U.uHasPrev.value = validPrev ? 1 : 0; // телепорт камеры (старт/респавн/смена сцены) — кадр без блюра
       U.uInvProj.value.copy(camera.projectionMatrixInverse);
       U.uInvView.value.copy(camera.matrixWorld); // ОБРАТНАЯ к view: view-space -> world (matrixWorldInverse тут даст зеркальный мусор)
+      U.tAcc.value = this.accRTs[this.accIdx].texture;
       this.drawQuad(this.finalMat, null);
+      { // обновляем накопление на частоте рендера: прошлые кадры затухают шлейфом
+        const read = this.accRTs[this.accIdx], write = this.accRTs[1 - this.accIdx];
+        const AU = this.accMat.uniforms;
+        AU.tScene.value = this.sceneRT.texture;
+        AU.tAcc.value = read.texture;
+        AU.uReset.value = validPrev ? 0 : 1;
+        this.drawQuad(this.accMat, write);
+        this.accIdx = 1 - this.accIdx;
+      }
       this.prevVP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       this.prevCamPos.copy(camera.position); this.prevFov = camera.fov;
       this.hasPrev = true;
@@ -703,11 +734,13 @@ textarea::placeholder{color:#6f8198}
   const player=createApple('#d62828','#fcbf49',false);scene.add(player.root);player.root.position.set(0,.66,0);
   const rival=createApple('#2ed573','#feca57',true);rival.root.visible=rival.shadow.visible=false;scene.add(rival.root);
   // --- Motion blur яблока: velocity-based, подкадровая аккумуляция (sub-frame trail) ---
-  // Копим позы яблока (позиция + вращение + squash) за shutter-окно и каждый кадр рисуем
-  // 6 полупрозрачных копий на сэмплах 24 FPS (лагги 41..250 мс) позади текущей позы, каждая полностью растянута вдоль вектора скорости на шаг сэмпла с запасом — одна сплошная смазанная масса, а не отдельные клоны: при высокой скорости
+  // Копим позы яблока (позиция + вращение + squash) каждый кадр (на частоте экрана) за shutter-окно
+  // и рисуем 15 полупрозрачных копий на лаггах 12..180 мс позади текущей позы. Копии умеренно
+  // растянуты вдоль скорости, а края у них мягкие (fresnel-затухание альфы на силуэте) — очертаний
+  // отдельных клонов не видно, масса смазанная: при высокой скорости
   // копии вытягивают яблоко в шлейф вдоль траектории (как на фото), при остановке скорость
   // по окну 80 мс ~ 0 -> все копии прозрачны, яблоко полностью чёткое.
-  const TRAIL_N=6,TRAIL_STEP=1/24,TRAIL_WINDOW=.32; // TRAIL_STEP: только яблоко сэмплируется в 24 FPS
+  const TRAIL_N=15,TRAIL_STEP=.012,TRAIL_WINDOW=.24; // лагги копий по времени; сэмплы — каждый кадр экрана
   const trailSamples=[],trailGhosts=[];
   let trailTime=0,trailSpeed=0;
   const trailTmpQ=R.useThree?new R.Quaternion():null;
@@ -718,7 +751,11 @@ textarea::placeholder{color:#6f8198}
       const root=new R.Group();root.renderOrder=3;root.visible=false;
       const squash=new R.Group(),spin=player.spin.clone(true);root.add(squash);squash.add(spin);
       const mats=[],bodyMats=[],leafMats=[];
-      spin.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;o.material=o.material.clone();o.material.transparent=true;o.material.depthWrite=false;o.material.opacity=0;mats.push(o.material);}});
+      spin.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;o.material=o.material.clone();o.material.transparent=true;o.material.depthWrite=false;o.material.opacity=0;
+        // мягкий силуэт: альфа спадает к краям меша (по нормали к взгляду) — без видимых очертаний клонов
+        o.material.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <dithering_fragment>','gl_FragColor.a *= pow(clamp(abs(dot(normalize(normal),normalize(vViewPosition))),0.0,1.0),1.35);\n#include <dithering_fragment>');};
+        o.material.customProgramCacheKey=()=>'appleGhostSoft';
+        mats.push(o.material);}});
       const bm0=spin.children[0],lm0=spin.children[3]&&spin.children[3].children?spin.children[3].children[0]:null;
       if(bm0&&bm0.isMesh)bodyMats.push(bm0.material);
       if(lm0&&lm0.isMesh)leafMats.push(lm0.material);
@@ -741,8 +778,7 @@ textarea::placeholder{color:#6f8198}
     trailTime+=dt;
     const pos=player.root.position;let last=trailSamples[trailSamples.length-1];
     if(last&&(trailTime-last.t>.25||pos.distanceTo(last.pos)>2.5)){clearAppleTrail();last=null;}
-    if(!last||trailTime-last.t>=TRAIL_STEP-.002) // поза яблока пишется только в 24 FPS; игра идёт в полный FPS
-      trailSamples.push({t:trailTime,pos:pos.clone(),quat:player.spin.quaternion.clone(),sc:player.squash.scale.clone(),sy:player.squash.position.y,rz:player.squash.rotation.z});
+    trailSamples.push({t:trailTime,pos:pos.clone(),quat:player.spin.quaternion.clone(),sc:player.squash.scale.clone(),sy:player.squash.position.y,rz:player.squash.rotation.z}); // каждый кадр экрана
     while(trailSamples.length&&trailSamples[0].t<trailTime-TRAIL_WINDOW)trailSamples.shift();
     const bp=trailSampleAt(trailTime-.08);
     let sp=0;
@@ -755,14 +791,14 @@ textarea::placeholder{color:#6f8198}
       if(g.bodyMats.length&&g.bodyMats[0].map!==bm.map)g.bodyMats.forEach(m=>{m.map=bm.map;if(m.color&&bm.color&&m.color.copy)m.color.copy(bm.color);m.needsUpdate=true;});
       if(g.leafMats.length&&lm.color&&g.leafMats[0].color&&g.leafMats[0].color.copy&&!g.leafMats[0].color.equals(lm.color))g.leafMats.forEach(m=>m.color.copy(lm.color));
       const s=trailSampleAt(trailTime-g.lag);
-      const op=.30*Math.pow(1-i/(TRAIL_N+.5),.8)*factor;
+      const op=.32*Math.pow(1-i/(TRAIL_N+.5),1.2)*factor;
       if(!s||op<.004){g.root.visible=false;continue;}
       const{a,b,f}=s;
       g.root.position.copy(a.pos).lerp(b.pos,f);
       { // растяжение копии вдоль вектора скорости (stretch-матрица I+(k-1)dd^T): смаз, а не клон
         const vx=pos.x-g.root.position.x,vy=pos.y-g.root.position.y,vz=pos.z-g.root.position.z;
         const len=Math.hypot(vx,vy,vz),spd=g.lag>0?len/g.lag:0;
-        const k=1+Math.min(1.9,spd*TRAIL_STEP*1.9/1.46); // длина растяжения >= шага сэмпла с запасом: сплошной смаз без разрывов
+        const k=1+Math.min(.85,spd*TRAIL_STEP*1.6/1.46); // умеренное растяжение: перекрывает шаг копий, но не тянет в сосиску
         if(len>1e-3&&k>1.01){
           const dx=vx/len,dy=vy/len,dz=vz/len,sv=k-1,e=trailTmpM.elements;
           e[0]=1+sv*dx*dx;e[1]=sv*dy*dx;e[2]=sv*dz*dx;e[3]=0;
