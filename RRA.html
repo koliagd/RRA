@@ -568,6 +568,7 @@ textarea::placeholder{color:#6f8198}
             vec2 vel = vUv - prevUv;
             float velPx = length(vel * uResolution);
             float wgt = clamp(velPx / 44.0, 0.0, 1.0) * uMotionStrength * 0.62; // заметный, но картинка читается
+            if (velPx > 340.0) wgt = 0.0; // страховка: безумная скорость = битая перепроекция (телепорт камеры/ресайз) — без блюра лучше, чем перевёрнутые призраки
             if (wgt > 0.003) {
               vec3 acc = vec3(0.0);
               for (int i = 0; i < 16; i++) {
@@ -608,6 +609,7 @@ textarea::placeholder{color:#6f8198}
       this.hdr = !!(webgl2 && gl && (gl.getExtension('EXT_color_buffer_half_float') || gl.getExtension('EXT_color_buffer_float')));
       this.rtType = this.hdr ? THREE.HalfFloatType : THREE.UnsignedByteType;
       this.prevVP = new THREE.Matrix4();
+      this.prevCamPos = new THREE.Vector3(); this.prevFov = 0;
       this.fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
       this.fsScene = new THREE.Scene();
       this.fsQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), null);
@@ -669,13 +671,15 @@ textarea::placeholder{color:#6f8198}
         this.blurLevel(this.levels[i], 2);
       }
       const U = this.finalMat.uniforms;
-      U.uHasPrev.value = this.hasPrev ? 1 : 0;
+      const cut = this.hasPrev && (camera.position.distanceTo(this.prevCamPos) > 8 || Math.abs(camera.fov - this.prevFov) > 3);
+      U.uHasPrev.value = this.hasPrev && !cut ? 1 : 0; // телепорт камеры (старт/респавн/смена сцены) — кадр без блюра, как в Boom Tanks
       U.uInvProj.value.copy(camera.projectionMatrixInverse);
       U.uInvView.value.copy(camera.matrixWorld); // ОБРАТНАЯ к view: view-space -> world (matrixWorldInverse тут даст зеркальный мусор)
       this.drawQuad(this.finalMat, null);
       this.copyMat.uniforms.tInput.value = this.sceneRT.texture;
       this.drawQuad(this.copyMat, this.prevRT);
       this.prevVP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      this.prevCamPos.copy(camera.position); this.prevFov = camera.fov;
       this.hasPrev = true;
     }
   }
