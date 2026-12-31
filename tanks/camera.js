@@ -18,8 +18,23 @@ const cameraRig = (() => {
     const _muzzle = new THREE.Vector3();
     const _breech = new THREE.Vector3();
     const _look = new THREE.Vector3();
+    // Плавное следование: срезает качку подвески и микродёргания камеры;
+    // большие прыжки (респавн, смена режима) — мгновенным снапом, без пролёта через полкарты.
+    const _sPos = new THREE.Vector3(), _sLook = new THREE.Vector3();
+    const _dPos = new THREE.Vector3(), _dLook = new THREE.Vector3();
+    let smoothInit = false;
+    function applySmooth(dt, snapDist, posRate, lookRate) {
+        if (!smoothInit || _sPos.distanceTo(_dPos) > snapDist) {
+            _sPos.copy(_dPos); _sLook.copy(_dLook); smoothInit = true;
+        } else {
+            _sPos.lerp(_dPos, 1 - Math.exp(-posRate * dt));
+            _sLook.lerp(_dLook, 1 - Math.exp(-lookRate * dt));
+        }
+        camera.position.copy(_sPos);
+        camera.lookAt(_sLook);
+    }
 
-    function reset() { yaw = Math.PI; pitch = 0.14; }
+    function reset() { yaw = Math.PI; pitch = 0.14; smoothInit = false; }
 
     let wasSniping = false;
     function update(dt, active) {
@@ -48,27 +63,28 @@ const cameraRig = (() => {
             player.barrel.localToWorld(_muzzle);
             _breech.set(0, 0, 0);
             player.barrel.localToWorld(_breech);
-            camera.position.copy(_muzzle);
             _look.subVectors(_muzzle, _breech).normalize().multiplyScalar(60).add(_muzzle);
-            camera.lookAt(_look);
+            _dPos.copy(_muzzle); _dLook.copy(_look);
+            applySmooth(dt, 6, 26, 26); // у дула следуем быстро, но без вибрации корпуса
             return;
         }
 
         const cp = Math.cos(pitch), sp = Math.sin(pitch);
-        camera.position.set(
+        _dPos.set(
             active.pos.x - Math.sin(yaw) * cp * DIST,
             active.pos.y + 1.55 + sp * DIST,
             active.pos.z - Math.cos(yaw) * cp * DIST
         );
         const wm = ARENA / 2 - 0.8;
-        camera.position.x = Math.max(-wm, Math.min(wm, camera.position.x));
-        camera.position.z = Math.max(-wm, Math.min(wm, camera.position.z));
-        camera.position.y = Math.max(camera.position.y, getGroundY(camera.position.x, camera.position.z) + 0.85);
-        camera.lookAt(
+        _dPos.x = Math.max(-wm, Math.min(wm, _dPos.x));
+        _dPos.z = Math.max(-wm, Math.min(wm, _dPos.z));
+        _dPos.y = Math.max(_dPos.y, getGroundY(_dPos.x, _dPos.z) + 0.85);
+        _dLook.set(
             active.pos.x + Math.sin(yaw) * 10,
             active.pos.y + 1.9 - Math.sin(pitch) * 4,
             active.pos.z + Math.cos(yaw) * 10
         );
+        applySmooth(dt, 10, 9, 13);
     }
 
     // --- Ввод камеры: только вращение, ничего лишнего ---
