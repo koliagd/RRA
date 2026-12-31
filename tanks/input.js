@@ -82,6 +82,7 @@ function resetGame() {
     document.getElementById('msg').style.display = 'none';
     allTanks.forEach(t => t.reset());
     if (cameraRig) cameraRig.reset();
+    if (typeof clearDuelPairs === 'function') clearDuelPairs();
     shells.forEach(s => scene.remove(s.mesh)); shells = [];
     updateHUD(); updateDots(); spawnBlocks(); updateHintText();
 }
