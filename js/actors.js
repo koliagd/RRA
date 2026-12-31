@@ -14,10 +14,74 @@
     const leaf=new R.Group();leaf.position.set(.06,.74,.02);const leafTex=R.makeTex(64,64,ctx=>{ctx.fillStyle='#2ecc71';ctx.fillRect(0,0,64,64);ctx.strokeStyle='#a3cb38';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,32);ctx.lineTo(64,32);ctx.stroke();});const leafGeo=new R.SphereGeometry(.25,12,10);leafGeo.scale(1.55,.14,.76);const leafMesh=add(leaf,leafGeo,new R.Material({...opts,map:leafTex,roughness:.35,color:0x2ecc71}),.22,.05,.04,.15,.2,.34);spin.add(leaf);
     const shadowGeo=new R.CircleGeometry(.9,22);shadowGeo.rotateX(-Math.PI/2);const shadow=add(scene,shadowGeo,B(0x1a0d05,{transparent:true,opacity:ghost ? .28 : .55,side:R.DoubleSide,depthWrite:false}),0,.015,0);shadow.renderOrder=1;
     function setSkin(skin){body.material.map=makeTexture(skin.main,skin.accent);body.material.accent=skin.accent;if(R.useThree){body.material.color.set(0xffffff);body.material.needsUpdate=true;leafMesh.material.color.set(skin.leaf);}else{body.material.color=skin.main;leafMesh.material.color=skin.leaf;}}
-    return{root,squash,spin,leaf,shadow,setSkin};
+    return{root,squash,spin,leaf,shadow,setSkin,body,leafMesh};
   }
   const player=createApple('#d62828','#fcbf49',false);scene.add(player.root);player.root.position.set(0,.66,0);
   const rival=createApple('#2ed573','#feca57',true);rival.root.visible=rival.shadow.visible=false;scene.add(rival.root);
+  // --- Motion blur яблока: velocity-based, подкадровая аккумуляция (sub-frame trail) ---
+  // Копим позы яблока (позиция + вращение + squash) за shutter-окно и каждый кадр рисуем
+  // 11 полупрозрачных копий на лаггах 16..176 мс позади текущей позы: при высокой скорости
+  // копии вытягивают яблоко в шлейф вдоль траектории (как на фото), при остановке скорость
+  // по окну 80 мс ~ 0 -> все копии прозрачны, яблоко полностью чёткое.
+  const TRAIL_N=11,TRAIL_STEP=.016,TRAIL_WINDOW=.24;
+  const trailSamples=[],trailGhosts=[];
+  let trailTime=0,trailSpeed=0;
+  const trailTmpQ=R.useThree?new R.Quaternion():null;
+  const trailSS=(a,b,x)=>{const t=R.clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
+  if(R.useThree){
+    for(let i=0;i<TRAIL_N;i++){
+      const root=new R.Group();root.renderOrder=3;root.visible=false;
+      const squash=new R.Group(),spin=player.spin.clone(true);root.add(squash);squash.add(spin);
+      const mats=[],bodyMats=[],leafMats=[];
+      spin.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;o.material=o.material.clone();o.material.transparent=true;o.material.depthWrite=false;o.material.opacity=0;mats.push(o.material);}});
+      const bm0=spin.children[0],lm0=spin.children[3]&&spin.children[3].children?spin.children[3].children[0]:null;
+      if(bm0&&bm0.isMesh)bodyMats.push(bm0.material);
+      if(lm0&&lm0.isMesh)leafMats.push(lm0.material);
+      scene.add(root);
+      trailGhosts.push({root,squash,spin,mats,bodyMats,leafMats,lag:TRAIL_STEP*(i+1)});
+    }
+  }
+  function trailSampleAt(t){
+    const n=trailSamples.length;
+    if(!n||t<trailSamples[0].t)return null;
+    const last=trailSamples[n-1];
+    if(t>=last.t)return{a:last,b:last,f:0};
+    for(let i=1;i<n;i++){const b=trailSamples[i];if(t<=b.t){const a=trailSamples[i-1];return{a,b,f:(t-a.t)/Math.max(1e-4,b.t-a.t)};}}
+    return{a:last,b:last,f:0};
+  }
+  function clearAppleTrail(){trailSamples.length=0;trailSpeed=0;for(const g of trailGhosts)g.root.visible=false;}
+  function updateAppleTrail(dt,forwardSpeed=0,active=true){
+    if(!R.useThree)return;
+    if(!active){if(trailSamples.length||trailGhosts.some(g=>g.root.visible))clearAppleTrail();return;}
+    trailTime+=dt;
+    const pos=player.root.position,last=trailSamples[trailSamples.length-1];
+    if(last&&(trailTime-last.t>.25||pos.distanceTo(last.pos)>2.5))clearAppleTrail();
+    trailSamples.push({t:trailTime,pos:pos.clone(),quat:player.spin.quaternion.clone(),sc:player.squash.scale.clone(),sy:player.squash.position.y,rz:player.squash.rotation.z});
+    while(trailSamples.length&&trailSamples[0].t<trailTime-TRAIL_WINDOW)trailSamples.shift();
+    const bp=trailSampleAt(trailTime-.08);
+    let sp=0;
+    if(bp&&trailTime-bp.b.t>.02)sp=pos.distanceTo(bp.b.pos)/(trailTime-bp.b.t);
+    trailSpeed=sp+forwardSpeed*.05; // поступательное качение добавляет лёгкую ротационную дымку
+    const factor=trailSS(1.4,6,trailSpeed)*(player.root.visible?1:0);
+    const bm=player.body.material,lm=player.leafMesh.material;
+    for(let i=0;i<trailGhosts.length;i++){
+      const g=trailGhosts[i];
+      if(g.bodyMats.length&&g.bodyMats[0].map!==bm.map)g.bodyMats.forEach(m=>{m.map=bm.map;if(m.color&&bm.color&&m.color.copy)m.color.copy(bm.color);m.needsUpdate=true;});
+      if(g.leafMats.length&&lm.color&&g.leafMats[0].color&&g.leafMats[0].color.copy&&!g.leafMats[0].color.equals(lm.color))g.leafMats.forEach(m=>m.color.copy(lm.color));
+      const s=trailSampleAt(trailTime-g.lag);
+      const op=.34*Math.pow(1-i/(TRAIL_N+.5),1.5)*factor;
+      if(!s||op<.004){g.root.visible=false;continue;}
+      const{a,b,f}=s;
+      g.root.position.copy(a.pos).lerp(b.pos,f);
+      g.squash.scale.copy(a.sc).lerp(b.sc,f);
+      g.squash.position.y=a.sy+(b.sy-a.sy)*f;
+      g.squash.rotation.z=a.rz+(b.rz-a.rz)*f;
+      trailTmpQ.copy(a.quat).slerp(b.quat,f);
+      g.spin.quaternion.copy(trailTmpQ);
+      for(const m of g.mats)m.opacity=op;
+      g.root.visible=true;
+    }
+  }
   function poseForkToTarget(d,targetX,targetY){const S=1.54,shY=(3.36+2.75)*S-8,shX=d.sitX-d.side*.35,dx=Math.abs(targetX-shX)/S,dy=Math.max(.1,(shY-targetY)/S),L1=1.38,L2=2.4,dist=Math.min(L1+L2-.04,Math.max(.6,Math.hypot(dx,dy))),phi=Math.atan2(dx,dy),cosA=R.clamp((L1*L1+dist*dist-L2*L2)/(2*L1*dist),-1,1),cosB=R.clamp((L1*L1+L2*L2-dist*dist)/(2*L1*L2),-1,1);d.armR.rotation.x=-(phi+Math.acos(cosA));d.foreR.rotation.x=Math.PI-Math.acos(cosB);}
   function spawnDiner(zPos){
     const side=R.rnd()<.5?-1:1,plateLane=side<0?0:2,targetLane=Math.floor(R.rnd()*3),g=new R.Group();
@@ -33,5 +97,5 @@
     const fork=new R.Group();fork.position.set(0,-1.28,0);foreR.add(fork);add(fork,new R.CylinderGeometry(.052,.038,.54,8),M(0x57606f,.4),0,-.22,0);add(fork,new R.CylinderGeometry(.024,.03,.3,8),met,0,-.62,0);add(fork,new R.BoxGeometry(.3,.075,.04),met,0,-.8,0);[-.12,-.04,.04,.12].forEach(x=>add(fork,new R.BoxGeometry(.024,.3,.024),met,x,-.97,0));const forkTip=new R.Object3D();forkTip.position.set(0,-1.12,0);fork.add(forkTip);
     g.add(person);g.position.z=zPos;scene.add(g);const d={mesh:g,person,hips,torso,head,legs,armL,armR,foreR,forkTip,aim,side,plateLane,plateX,plateR,targetLane,aimX,standX,sitX,z:zPos,sitT:0,willMiss:R.rnd()<.85,hitDone:false};R.world.diners.push(d);return{plateLane,targetLane};
   }
-  R.actors={player,rival,createApple,poseForkToTarget,spawnDiner};
+  R.actors={player,rival,createApple,poseForkToTarget,spawnDiner,updateAppleTrail,clearAppleTrail,trailGhosts,trailSamples,getTrailSpeed:()=>trailSpeed};
 })();
