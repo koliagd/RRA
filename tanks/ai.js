@@ -69,6 +69,13 @@ function updateBot(bot, dt) {
     const bestDist = bestTarget ? bot.pos.distanceTo(bestTarget.pos) : Infinity;
     const canSeeTarget = bestTarget ? hasLineOfSight(bot.pos, bestTarget.pos) : false;
 
+    // Пугливость по доле здоровья и варианту: лёгкие трусливее и держат дистанцию,
+    // тяжёлые смелее. Напуганный — убегает/прячется, паникующий (HP < 18%) — за укрытие.
+    const hpFrac = bot.hp / bot.specs.hp;
+    const rangeWant = bot.variant === 'light' ? 36 : bot.variant === 'heavy' ? 24 : 30;
+    const terrified = hpFrac < 0.18;
+    const scared = hpFrac < 0.38 && !terrified;
+
     if (bot.vel.length() < 1.2 && bot.reverseTimer <= 0) {
         bot.stuckTimer += dt;
         if (bot.stuckTimer > 1.1) { bot.reverseTimer = 1.0; bot.dodgeDir = Math.random() > 0.5 ? 1 : -1; bot.stuckTimer = 0; }
@@ -76,25 +83,41 @@ function updateBot(bot, dt) {
 
     bot.aiTimer -= dt;
     if (bot.aiTimer <= 0 || !bestTarget) {
-        bot.aiTimer = 2.2 + Math.random() * 1.6; // цели/манёвры меняем реже — бой спокойнее
+        bot.aiTimer = terrified || scared ? 1.2 + Math.random() * 0.9 : 2.2 + Math.random() * 1.6; // напуганный решает чаще — дёргается быстрее
         if (bestTarget) {
-            if (bot.hp <= 25) {
-                let bestCover = null, minCoverD = Infinity;
+            const recentlyHit = performance.now() - (bot.lastHitAt || 0) < 1600;
+            if (terrified) {
+                // Паника: прячемся за укрытием подальше от глаз врага; просидели >5 с — переезжаем в другое.
+                let bestCover = null, bestScore = Infinity;
                 for (let o of obstacles) {
                     const coverPos = new THREE.Vector3(o.x, 0, o.z);
                     const awayDir = new THREE.Vector3().subVectors(coverPos, bestTarget.pos).normalize();
                     const hideSpot = coverPos.clone().addScaledVector(awayDir, Math.max(o.hw, o.hd) + 4.5);
-                    const d = bot.pos.distanceTo(hideSpot);
-                    if (d < minCoverD) { minCoverD = d; bestCover = hideSpot; }
+                    let score = bot.pos.distanceTo(hideSpot) + (hasLineOfSight(hideSpot, bestTarget.pos) ? 70 : 0);
+                    if ((bot.hideT || 0) > 5 && hideSpot.distanceTo(bot.aiGoal) < 4) score += 50;
+                    if (score < bestScore) { bestScore = score; bestCover = hideSpot; }
                 }
-                if (bestCover) bot.aiGoal.copy(bestCover);
+                if (bestCover) { if (bestCover.distanceTo(bot.aiGoal) > 3) bot.hideT = 0; bot.aiGoal.copy(bestCover); }
+            } else if (recentlyHit) {
+                // Только что попали — резкий уход вбок перпендикулярно линии огня.
+                const toEnemy = new THREE.Vector3().subVectors(bestTarget.pos, bot.pos).normalize();
+                const juke = new THREE.Vector3(-toEnemy.z, 0, toEnemy.x).multiplyScalar(bot.dodgeDir * 15);
+                bot.aiGoal.copy(bot.pos).add(juke);
             } else if (!canSeeTarget) {
                 const toEnemy = new THREE.Vector3().subVectors(bestTarget.pos, bot.pos).normalize();
                 const flankSide = new THREE.Vector3(-toEnemy.z, 0, toEnemy.x).multiplyScalar(bot.dodgeDir * 18);
                 bot.aiGoal.copy(bestTarget.pos).add(flankSide);
-            } else if (bestDist < 26) {
+                if (scared) { // напуганный вокруг врага не крутится — отползает по диагонали прочь
+                    const away = new THREE.Vector3().subVectors(bot.pos, bestTarget.pos).normalize();
+                    bot.aiGoal.addScaledVector(away, 14);
+                }
+            } else if (bestDist < rangeWant * (scared ? 1.3 : 0.85)) {
                 const away = new THREE.Vector3().subVectors(bot.pos, bestTarget.pos).normalize();
-                bot.aiGoal.copy(bot.pos).addScaledVector(away, 16);
+                bot.aiGoal.copy(bot.pos).addScaledVector(away, scared ? 20 : 16);
+            } else if (!scared && bestDist > rangeWant * 1.7) {
+                // Подходим только на свою дистанцию — вплотную не лезем.
+                const toBot = new THREE.Vector3().subVectors(bot.pos, bestTarget.pos).normalize();
+                bot.aiGoal.copy(bestTarget.pos).addScaledVector(toBot, rangeWant);
             } else {
                 bot.dodgeDir *= -1;
                 const toEnemy = new THREE.Vector3().subVectors(bestTarget.pos, bot.pos).normalize();
@@ -114,15 +137,27 @@ function updateBot(bot, dt) {
         const dx = bot.aiGoal.x - bot.pos.x, dz = bot.aiGoal.z - bot.pos.z;
         const distToGoal = Math.hypot(dx, dz);
 
-        if (bestTarget && canSeeTarget && distToGoal < 5 && bestDist < 120) {
+        let enemyAiming = false;
+        if (bestTarget && canSeeTarget && bestDist < 70) {
+            // Башня врага смотрит прямо на нас и почти готова выстрелить — уходим из-под удара.
+            const wantYaw = Math.atan2(bot.pos.x - bestTarget.pos.x, bot.pos.z - bestTarget.pos.z);
+            let e = wantYaw - (bestTarget.yaw + bestTarget.turretYaw);
+            while (e > Math.PI) e -= Math.PI*2; while (e < -Math.PI) e += Math.PI*2;
+            enemyAiming = Math.abs(e) < 0.12 && bestTarget.cd > 0.4;
+        }
+        if (bestTarget && canSeeTarget && (distToGoal < 5 || enemyAiming) && bestDist < 120) {
             const enemyYaw = Math.atan2(bestTarget.pos.x - bot.pos.x, bestTarget.pos.z - bot.pos.z);
             const diamondYaw = enemyYaw + 0.6 * bot.dodgeDir;
             let diff = diamondYaw - bot.yaw;
             while (diff > Math.PI) diff -= Math.PI*2; while (diff < -Math.PI) diff += Math.PI*2;
             steer = Math.max(-1, Math.min(1, diff * 2.2));
             bot.strafeT = (bot.strafeT || 0) + dt;
-            thr = Math.sin(bot.strafeT * 1.3 + bot.x) * 0.35; // медленный «ромб», без дёрганий туда-сюда
+            bot.hideT = 0;
+            thr = Math.sin(bot.strafeT * (scared || terrified ? 2.1 : 1.3) + bot.x) * (scared || terrified ? 0.55 : 0.35); // напуганный «ромбит» быстрее и шире
+        } else if (terrified && bestTarget && !canSeeTarget && distToGoal < 4) {
+            bot.hideT = (bot.hideT || 0) + dt; thr = 0; steer = 0; // тихо сидим за укрытием, пока не заметят/не усидимся
         } else {
+            bot.hideT = 0;
             let desiredYaw = Math.atan2(dx, dz);
             const fwdVec = new THREE.Vector3(Math.sin(bot.yaw), 0, Math.cos(bot.yaw));
             const leftSensor = bot.pos.clone().addScaledVector(fwdVec, 6.5).add(new THREE.Vector3(Math.cos(bot.yaw)*2.2, 0, -Math.sin(bot.yaw)*2.2));
@@ -166,7 +201,7 @@ function updateBot(bot, dt) {
         bot.aimSeenT = (bot.aimSeenT || 0) + dt;
     } else { bot.aimTarget = null; bot.aimSeenT = 0; }
 
-    if (bestTarget && canSeeTarget && bestDist < 175 && bot.cd <= 0 && aimPoint && bot.aimSeenT > 0.55) {
+    if (bestTarget && canSeeTarget && bestDist < 175 && bot.cd <= 0 && aimPoint && bot.aimSeenT > (terrified ? 1.15 : scared ? 0.8 : 0.55)) { // пугливый дольше целится, прежде чем выстрелить
         const desiredTurretYaw = Math.atan2(aimPoint.x - bot.pos.x, aimPoint.z - bot.pos.z);
         const currentTurretYaw = bot.yaw + bot.turretYaw;
         let err = desiredTurretYaw - currentTurretYaw;

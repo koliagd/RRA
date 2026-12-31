@@ -2,6 +2,19 @@
 // Классические скрипты с общей областью видимости: порядок тегов в boom-tanks.html важен, не переставлять.
 let last = performance.now();
 const ray = new THREE.Raycaster();
+// Пробиваемость со всех сторон: снаряд попадает по ориентированному боксу корпуса
+// (своему у каждого варианта), а не по сфере радиуса 1.75 вокруг центра —
+// нос/корма тяжёлого и борта лёгкого больше не живут отдельной физикой.
+function shellHitsTank(s, t) {
+    const p = s.mesh.position;
+    const dy = p.y - t.pos.y;
+    if (dy < -1.0 || dy > 1.9) return false; // заметно выше башни или ниже корпуса — мимо
+    const dx = p.x - t.pos.x, dz = p.z - t.pos.z;
+    const c = Math.cos(t.yaw), sn = Math.sin(t.yaw);
+    const lx = dx * c - dz * sn, lz = dx * sn + dz * c; // мировое смещение -> локальные оси танка
+    const hh = t.hitHalf || { x: 1.4, z: 1.9 };
+    return Math.abs(lx) < hh.x + 0.25 && Math.abs(lz) < hh.z + 0.25;
+}
 const reticleEl = document.getElementById('reticle');
 const rangeEl = document.getElementById('reticle-range');
 const msgEl = document.getElementById('msg'), msgTitleEl = document.getElementById('msg-title'),
@@ -127,7 +140,7 @@ function animate(now) {
         let hitAny = s.mesh.position.y <= getGroundY(s.mesh.position.x, s.mesh.position.z) + 0.1 || Math.abs(s.mesh.position.x) > ARENA/2 || Math.abs(s.mesh.position.z) > ARENA/2;
         if (!hitAny) for (let o of obstacles) if (s.mesh.position.y <= o.h && Math.abs(s.mesh.position.x - o.x) <= o.hw + 0.15 && Math.abs(s.mesh.position.z - o.z) <= o.hd + 0.15) { hitAny = true; break; }
         if (!hitAny) for (let b of blocks) if (s.mesh.position.distanceTo(b.mesh.position) < b.size * 0.85) { b.vel.addScaledVector(s.vel, 0.3); b.vel.y += 3.5; b.angVel.set((Math.random()-.5)*9,(Math.random()-.5)*9,(Math.random()-.5)*9); hitAny = true; break; }
-        if (!hitAny) for (let t of alive) if (t !== s.owner && t.team !== s.owner.team && s.mesh.position.distanceTo(t.pos) < 1.75) { t.damage(s.dmg, s.owner); t.vel.addScaledVector(s.vel, 0.12); t.rollVel += (Math.random()-.5)*3; hitAny = true; break; }
+        if (!hitAny) for (let t of alive) if (t !== s.owner && t.team !== s.owner.team && shellHitsTank(s, t)) { t.damage(s.dmg, s.owner); t.vel.addScaledVector(s.vel, 0.12); t.rollVel += (Math.random()-.5)*3; hitAny = true; break; }
         if (hitAny || s.life <= 0) { if (hitAny) { spawnImpactSparks(s.mesh.position, s.vel); spawnExplosion(s.mesh.position, 0.7); } spawnParticles(s.mesh.position, 0xff9f1a, 8, 5); scene.remove(s.mesh); shells.splice(i, 1); }
     }
 
