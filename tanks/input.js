@@ -20,7 +20,7 @@ document.addEventListener('pointerlockchange', () => {
 
 function updateHintText() {
     if (!player.alive) {
-        document.getElementById('hint').textContent = 'Ваш танк подбит! Наблюдайте за боем или нажмите «Новый бой»';
+        document.getElementById('hint').textContent = 'Танк подбит! Возрождение через несколько секунд…';
     } else if (pointerLocked) {
         document.getElementById('hint').textContent = 'Мышь захвачена (ESC — отпустить) • ЛКМ/Пробел — огонь • WASD — езда • Shift/ПКМ — зум R — выровнять';
     } else {
@@ -65,21 +65,15 @@ function updateDots() {
     enemies.forEach((t, i) => ed[i].className = 'dot enemy ' + (t.alive ? 'alive' : 'dead'));
 }
 function checkEnd() {
-    if (matchOver) return;
-    const aAlive = allies.filter(t => t.alive).length, eAlive = enemies.filter(t => t.alive).length;
-    if (!eAlive || !aAlive) {
-        matchOver = true;
-        if (document.pointerLockElement) document.exitPointerLock();
-        document.getElementById('msg-title').textContent = !eAlive ? 'Победа!' : 'Поражение!';
-        document.getElementById('msg-desc').textContent = !eAlive ? 'Команда противника уничтожена.' : 'Вся ваша команда разбита.';
-        document.getElementById('msg').style.display = 'block';
-    } else if (!player.alive) {
-        updateHintText();
-    }
+    // Матч бесконечный: подбитые танки возрождаются на своих точках (логика — в game.js),
+    // экрана победы/поражения больше нет, «Новый бой» по-прежнему всё сбрасывает.
+    updateDots();
+    if (!player.alive) updateHintText();
 }
 function resetGame() {
     matchOver = sniper = false;
     document.getElementById('msg').style.display = 'none';
+    document.getElementById('msg-btn').style.display = '';
     allTanks.forEach(t => t.reset());
     if (cameraRig) cameraRig.reset();
     if (typeof clearDuelPairs === 'function') clearDuelPairs();

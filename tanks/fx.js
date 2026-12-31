@@ -77,7 +77,7 @@ function updateFlashLights(dt) {
     });
 }
 let camShakeAmp = 0;
-function addCameraShake(amt) { camShakeAmp = Math.min(0.4, camShakeAmp + amt); }
+function addCameraShake(amt) { camShakeAmp = 0; /* камера не дёргается: тряска отключена глобально */ }
 function shakeForWorldPos(pos, amount) {
     const fall = Math.max(0, 1 - camera.position.distanceTo(pos) / 55);
     if (fall > 0) addCameraShake(amount * fall);

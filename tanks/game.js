@@ -1,8 +1,13 @@
 // Boom Tanks — главный цикл animate().
 // Классические скрипты с общей областью видимости: порядок тегов в boom-tanks.html важен, не переставлять.
 let last = performance.now();
-const ray = new THREE.Raycaster(), reticleNDC = new THREE.Vector2(0, 0); // прицел строго в центре экрана
+const ray = new THREE.Raycaster();
 const reticleEl = document.getElementById('reticle');
+const rangeEl = document.getElementById('reticle-range');
+const msgEl = document.getElementById('msg'), msgTitleEl = document.getElementById('msg-title'),
+    msgDescEl = document.getElementById('msg-desc'), msgBtnEl = document.getElementById('msg-btn');
+const _aimDir = new THREE.Vector3(), _aimFar = new THREE.Vector3();
+let lastRange = -1, lastRespawnSec = -1;
 
 function animate(now) {
     requestAnimationFrame(animate);
@@ -18,6 +23,30 @@ function animate(now) {
     updateShadowFollow(active.pos.x, active.pos.z);
     cloudGroup.rotation.y += dt * 0.0035;
 
+    // Возрождения: подбитый танк возвращается на своей точке спавна после задержки (игрок 3 с, боты 5 с).
+    for (const t of allTanks) {
+        if (!t.alive && t.respawnAt && now >= t.respawnAt) {
+            t.reset();
+            updateDots();
+            if (t.isPlayer) {
+                msgEl.style.display = 'none';
+                msgBtnEl.style.display = '';
+                lastRespawnSec = -1;
+                updateHintText(); updateHUD();
+            }
+        }
+    }
+    if (!player.alive && player.respawnAt) {
+        const sec = Math.max(0, Math.ceil((player.respawnAt - now) / 1000));
+        if (sec !== lastRespawnSec || msgEl.style.display !== 'block') {
+            lastRespawnSec = sec;
+            msgTitleEl.textContent = '💥 Танк подбит!';
+            msgDescEl.textContent = 'Возрождение через ' + sec + ' с…';
+            msgBtnEl.style.display = 'none';
+            msgEl.style.display = 'block';
+        }
+    }
+
     if (camShakeAmp > 0.001) {
         camera.position.x += (Math.random() - 0.5) * camShakeAmp;
         camera.position.y += (Math.random() - 0.5) * camShakeAmp * 0.7;
@@ -30,25 +59,30 @@ function animate(now) {
     skyDome.position.copy(camera.position);
     camera.updateMatrixWorld();
 
-    ray.setFromCamera(reticleNDC, camera);
+    // Прицел другим методом: виртуальная ось обзора (yaw/pitch камеры) — луч из позиции камеры
+    // по направлению взгляда. Он не зависит от ствола (нет обратной связи, камера в снайпере
+    // больше не улетает вверх) и одинаково работает в обычном и снайперском режимах.
+    const vp = cameraRig.viewYawPitch();
+    const cpA = Math.cos(vp.pitch);
+    _aimDir.set(Math.sin(vp.yaw) * cpA, -Math.sin(vp.pitch), Math.cos(vp.yaw) * cpA);
+    ray.set(camera.position, _aimDir);
     const hits = ray.intersectObjects([...enemies.filter(e => e.alive).map(e => e.hull), ...blocks.map(b => b.mesh), ...colliders], true);
-    const hit = hits.find(h => h.distance > 4.5);
-    const aimPt = hit ? hit.point : ray.ray.at(210, new THREE.Vector3());
-
-    let playerAimPt = aimPt;
-    if (sniper && player.alive) {
-        // В снайпере луч из камеры идёт вдоль ствола: точка прицела зависит от самого ствола,
-        // и с компенсацией падения снаряда получается положительная обратная связь —
-        // ствол задирается до упора, а камера на дуле уезжает вверх. Поэтому в прицеле
-        // наводим башню по виртуальному лучу обзора (yaw/pitch камеры из camera.js).
-        const vp = cameraRig.viewYawPitch();
-        const cp = Math.cos(vp.pitch);
-        playerAimPt = new THREE.Vector3(
-            player.pos.x + Math.sin(vp.yaw) * cp * 80,
-            player.pos.y + 1.2 - Math.sin(vp.pitch) * 80,
-            player.pos.z + Math.cos(vp.yaw) * cp * 80);
+    const hit = hits.find(h => h.distance > 3);
+    const aimPt = hit ? hit.point : ray.ray.at(230, _aimFar);
+    // Захват цели: первый объект луча — корпус живого врага? Прицел зеленеет, внизу дистанция.
+    let locked = false;
+    if (hit) {
+        let o = hit.object;
+        while (o && !locked) { locked = enemies.some(e => e.alive && e.hull === o); o = o.parent; }
     }
-    player.update(dt, thr, steer, playerAimPt);
+    reticleEl.classList.toggle('lock', locked);
+    const rng = hit ? Math.round(hit.distance) : 230;
+    if (rng !== lastRange) {
+        lastRange = rng;
+        if (rangeEl) rangeEl.textContent = hit ? rng + ' м' : '';
+    }
+
+    player.update(dt, thr, steer, aimPt);
 
     document.getElementById('reload-bar').style.width = (player.cd <= 0 ? 100 : ((player.specs.reload - player.cd) / player.specs.reload) * 100) + '%';
     reticleEl.classList.toggle('reloading', player.cd > 0); // кольцо прицела краснеет на перезарядке

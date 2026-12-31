@@ -3,8 +3,8 @@
 // Темп боя: перезарядка длиннее, снаряды медленнее и легче по урону, башни поворачиваются
 // спокойнее — перестрелки тянутся дольше и дают время уклониться. Ходовые качества
 // (force/maxSpd/turn) специально не трогаем: медленнее стал геймплей, а не танки.
-const BOT_SPECS = { hp: 100, dmg: 20, reload: 2.25, force: 19.5, maxSpd: 10.5, turn: 1.85, turret: 1.9, shellSpd: 62, shellGrav: 4.4, shellLife: 3.6 };
-const PLAYER_SPECS = { hp: 120, dmg: 24, reload: 1.85, force: 21.2, maxSpd: 11.4, turn: 2.0, turret: 2.3, shellSpd: 66, shellGrav: 4.2, shellLife: 3.6 };
+const BOT_SPECS = { hp: 440, dmg: 20, reload: 2.25, force: 19.5, maxSpd: 10.5, turn: 1.85, turret: 1.9, shellSpd: 62, shellGrav: 4.4, shellLife: 3.6 }; // HP намного больше: перестрелки длиннее
+const PLAYER_SPECS = { hp: 520, dmg: 24, reload: 1.85, force: 21.2, maxSpd: 11.4, turn: 2.0, turret: 2.3, shellSpd: 66, shellGrav: 4.2, shellLife: 3.6 };
 const wheelOffsets = [new THREE.Vector3(-1.05,0,1.35), new THREE.Vector3(1.05,0,1.35), new THREE.Vector3(-1.05,0,-1.35), new THREE.Vector3(1.05,0,-1.35)];
 
 // --- РЕМАДЕЛЬ ТАНКА: три размерных варианта корпуса/башни/ствола ---
@@ -272,7 +272,7 @@ class Tank {
     constructor(opt) {
         const specs = variantSpecs(opt.isPlayer ? PLAYER_SPECS : BOT_SPECS, opt.variant);
         Object.assign(this, opt, { specs, hp: specs.hp, alive: true, pos: new THREE.Vector3(opt.x, 1.2, opt.z), spawn: new THREE.Vector3(opt.x, 1.2, opt.z),
-            vel: new THREE.Vector3(), yawVel: 0, pitch: 0, pitchVel: 0, roll: 0, rollVel: 0, vVel: 0,
+            vel: new THREE.Vector3(), yawVel: 0, pitch: 0, pitchVel: 0, roll: 0, rollVel: 0, vVel: 0, respawnAt: 0,
             turretYaw: 0, barrelPitch: 0, recoil: 0, cd: 0, dustT: Math.random() * 0.1,
             aiState: 'advance', aiTimer: 0, aiGoal: new THREE.Vector3(), stuckTimer: 0, reverseTimer: 0, dodgeDir: 1 });
 
@@ -416,7 +416,7 @@ class Tank {
             this.dodgeDir = Math.random() > 0.5 ? 1 : -1;
         }
         if (this.hp <= 0) {
-            this.hp = 0; this.alive = false; this.root.visible = false;
+            this.hp = 0; this.alive = false; this.root.visible = false; this.respawnAt = performance.now() + (this.isPlayer ? 3000 : 5000); // возрождение: игрок быстрее ботов
             spawnParticles(this.pos, this.color, 24, 8); spawnParticles(this.pos, 0xff9f43, 14, 6);
             spawnExplosion(this.pos, 1.6);
             updateDots(); checkEnd();
@@ -427,7 +427,7 @@ class Tank {
         this.pos.copy(this.spawn); this.vel.set(0,0,0); this.yaw = this.spawnYaw;
         this.yawVel = this.pitch = this.roll = this.turretYaw = this.barrelPitch = this.cd = 0;
         this.aiTimer = 0; this.stuckTimer = 0; this.reverseTimer = 0;
-        this.hp = this.specs.hp; this.alive = true; this.root.visible = true;
+        this.hp = this.specs.hp; this.alive = true; this.root.visible = true; this.respawnAt = 0;
         if (!this.isPlayer) this.drawHp();
     }
 }
