@@ -36,7 +36,7 @@ function updateBot(bot, dt) {
 
     bot.aiTimer -= dt;
     if (bot.aiTimer <= 0 || !bestTarget) {
-        bot.aiTimer = 1.2 + Math.random() * 1.2;
+        bot.aiTimer = 2.2 + Math.random() * 1.6; // цели/манёвры меняем реже — бой спокойнее
         if (bestTarget) {
             if (bot.hp <= 25) {
                 let bestCover = null, minCoverD = Infinity;
@@ -80,7 +80,8 @@ function updateBot(bot, dt) {
             let diff = diamondYaw - bot.yaw;
             while (diff > Math.PI) diff -= Math.PI*2; while (diff < -Math.PI) diff += Math.PI*2;
             steer = Math.max(-1, Math.min(1, diff * 2.2));
-            thr = Math.sin(performance.now() * 0.0025 + bot.x) * 0.35;
+            bot.strafeT = (bot.strafeT || 0) + dt;
+            thr = Math.sin(bot.strafeT * 1.3 + bot.x) * 0.35; // медленный «ромб», без дёрганий туда-сюда
         } else {
             let desiredYaw = Math.atan2(dx, dz);
             const fwdVec = new THREE.Vector3(Math.sin(bot.yaw), 0, Math.cos(bot.yaw));
@@ -112,13 +113,24 @@ function updateBot(bot, dt) {
         aimPoint = bestTarget.pos.clone().addScaledVector(bestTarget.vel, flightTime * 0.85);
     }
 
-    bot.update(dt, thr, steer, aimPoint);
+    // Плавное руление бота: газ/руль догоняют задачу за ~0.3 с, а не меняются скачком.
+    const smoothK = Math.min(1, dt * 3.5);
+    bot.smoothThr = (bot.smoothThr || 0) + (thr - (bot.smoothThr || 0)) * smoothK;
+    bot.smoothSteer = (bot.smoothSteer || 0) + (steer - (bot.smoothSteer || 0)) * smoothK;
+    bot.update(dt, bot.smoothThr, bot.smoothSteer, aimPoint);
 
-    if (bestTarget && canSeeTarget && bestDist < 175 && bot.cd <= 0 && aimPoint) {
+    // Реакция бота: цель нужно непрерывно видеть >0.55 с, пока башня довернётся
+    // и «успокоится» (ошибка < 0.05) — мгновенных снайперских выстрелов больше нет.
+    if (bestTarget && canSeeTarget && aimPoint) {
+        if (bot.aimTarget !== bestTarget) { bot.aimTarget = bestTarget; bot.aimSeenT = 0; }
+        bot.aimSeenT = (bot.aimSeenT || 0) + dt;
+    } else { bot.aimTarget = null; bot.aimSeenT = 0; }
+
+    if (bestTarget && canSeeTarget && bestDist < 175 && bot.cd <= 0 && aimPoint && bot.aimSeenT > 0.55) {
         const desiredTurretYaw = Math.atan2(aimPoint.x - bot.pos.x, aimPoint.z - bot.pos.z);
         const currentTurretYaw = bot.yaw + bot.turretYaw;
         let err = desiredTurretYaw - currentTurretYaw;
         while (err > Math.PI) err -= Math.PI*2; while (err < -Math.PI) err += Math.PI*2;
-        if (Math.abs(err) < 0.065) bot.shoot();
+        if (Math.abs(err) < 0.05) { bot.shoot(); bot.aimSeenT = 0; }
     }
 }

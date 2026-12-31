@@ -22,7 +22,7 @@ function updateHintText() {
     if (!player.alive) {
         document.getElementById('hint').textContent = 'Ваш танк подбит! Наблюдайте за боем или нажмите «Новый бой»';
     } else if (pointerLocked) {
-        document.getElementById('hint').textContent = 'Мышь захвачена (ESC — отпустить) • ЛКМ/Пробел — огонь • WASD — езда • Shift/ПКМ — зум • Колесо — дистанция • R — выровнять';
+        document.getElementById('hint').textContent = 'Мышь захвачена (ESC — отпустить) • ЛКМ/Пробел — огонь • WASD — езда • Shift/ПКМ — зум R — выровнять';
     } else {
         document.getElementById('hint').textContent = 'ЛКМ/Пробел — огонь (и захват мыши) • ESC — отпустить курсор • WASD — езда • Shift/ПКМ — зум • R — выровнять';
     }
@@ -53,7 +53,6 @@ document.querySelectorAll('.t-btn').forEach(b => {
 document.getElementById('fire-btn').addEventListener('touchstart', e => { e.preventDefault(); player.shoot(); });
 
 let matchOver = false;
-const gunCircle = document.getElementById('gun-circle');
 
 function updateHUD() {
     const bar = document.getElementById('hp-bar'), pct = Math.max(0, (player.hp / player.specs.hp) * 100);
