@@ -1,0 +1,137 @@
+// Boom Tanks — растительность и небо: instanced-трава, деревья, облака, солнце.
+//
+// Порядок загрузки: после world.js (нужны getGroundY, hutCoords, obstacles,
+// colliders) и до ai.js/units.js (деревья регистрируются как препятствия).
+// Раскладка — детерминированная (seeded RNG), выглядит одинаково каждый бой.
+
+let vegSeed = 987654321;
+function vegRnd() {
+    vegSeed = (vegSeed * 1103515245 + 12345) & 0x7fffffff;
+    return vegSeed / 0x7fffffff;
+}
+
+// --- Трава: один InstancedMesh из ~2600 травинок-конусов вместо тысяч мешей ---
+{
+    const bladeGeo = new THREE.ConeGeometry(0.07, 0.55, 4);
+    bladeGeo.translate(0, 0.22, 0);
+    const bladeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0 });
+    applyAerialPerspective(bladeMat);
+
+    const COUNT = 2600;
+    const grass = new THREE.InstancedMesh(bladeGeo, bladeMat, COUNT);
+    const m4 = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    const sc = new THREE.Vector3();
+    const pv = new THREE.Vector3();
+    const col = new THREE.Color();
+    let placed = 0, guard = 0;
+    while (placed < COUNT && guard++ < COUNT * 5) {
+        const x = (vegRnd() * 2 - 1) * (ARENA / 2 - 3);
+        const z = (vegRnd() * 2 - 1) * (ARENA / 2 - 3);
+        let nearHut = false;
+        for (let h of hutCoords) {
+            if (Math.hypot(x - h[0], z - h[1]) < 8) { nearHut = true; break; }
+        }
+        if (nearHut) continue;
+        const y = getGroundY(x, z);
+        e.set((vegRnd() - 0.5) * 0.35, vegRnd() * Math.PI, (vegRnd() - 0.5) * 0.35);
+        q.setFromEuler(e);
+        const s = 0.7 + vegRnd() * 1.3;
+        sc.set(s, s * (0.8 + vegRnd() * 0.7), s);
+        pv.set(x, y - 0.03, z);
+        m4.compose(pv, q, sc);
+        grass.setMatrixAt(placed, m4);
+        col.setHSL(0.24 + vegRnd() * 0.05, 0.42 + vegRnd() * 0.25, 0.26 + vegRnd() * 0.18);
+        grass.setColorAt(placed, col);
+        placed++;
+    }
+    grass.count = placed;
+    grass.receiveShadow = true;
+    if (grass.instanceColor) grass.instanceColor.needsUpdate = true;
+    scene.add(grass);
+}
+
+// --- Деревья по краям поля: ствол + плоские (flat-shading) кроны ---
+{
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 0.92, bumpMap: woodMaps.bumpMap, bumpScale: 0.12 });
+    const leafMats = [0x4d702f, 0x5d8438, 0x3e5f2a].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95, flatShading: true }));
+    [trunkMat, ...leafMats].forEach(applyAerialPerspective);
+
+    const treeSpots = [
+        [-58, -34], [58, 30], [-62, 18], [64, -20], [-38, 58], [40, -60],
+        [-70, -58], [72, 58], [-18, -68], [20, 66], [66, 4], [-66, -2],
+        [-44, -58], [46, 62]
+    ];
+    treeSpots.forEach(([x, z], idx) => {
+        const g = new THREE.Group();
+        const y0 = getGroundY(x, z);
+        const scaleAll = 0.95 + (idx % 3) * 0.22;
+        g.position.set(x, y0 - 0.15, z);
+        g.rotation.y = idx * 1.7;
+        g.scale.setScalar(scaleAll);
+
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.36, 2.6, 7), trunkMat);
+        trunk.position.y = 1.3;
+        trunk.castShadow = trunk.receiveShadow = true;
+        g.add(trunk);
+
+        const blobs = [[0, 3.5, 0, 1.75], [-1.15, 2.75, 0.4, 1.15], [1.05, 2.9, -0.3, 1.3], [0.2, 4.3, 0.55, 1.05]];
+        blobs.forEach(([bx, by, bz, r], bi) => {
+            const blob = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), leafMats[(idx + bi) % leafMats.length]);
+            blob.position.set(bx, by, bz);
+            blob.rotation.set(bi * 1.3, bi * 2.1, bi * 0.7);
+            blob.castShadow = blob.receiveShadow = true;
+            g.add(blob);
+        });
+
+        scene.add(g);
+        colliders.push(g);
+        obstacles.push({ x, z, hw: 0.9, hd: 0.9, h: y0 + 5.4 * scaleAll, mesh: g });
+    });
+}
+
+// --- Облака и свечение солнца ---
+const cloudGroup = new THREE.Group();
+scene.add(cloudGroup);
+{
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 128;
+    const ctx = c.getContext('2d');
+    const puff = (x, y, r, a) => {
+        const gr = ctx.createRadialGradient(x, y, 1, x, y, r);
+        gr.addColorStop(0, 'rgba(255,255,255,' + a + ')');
+        gr.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = gr;
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    };
+    puff(128, 68, 58, 0.75);
+    puff(82, 74, 40, 0.6);
+    puff(176, 74, 42, 0.6);
+    puff(108, 56, 36, 0.65);
+    puff(150, 58, 34, 0.65);
+    const cloudTex = new THREE.CanvasTexture(c);
+
+    for (let i = 0; i < 10; i++) {
+        const mat = new THREE.SpriteMaterial({
+            map: cloudTex, transparent: true, depthWrite: false,
+            opacity: 0.26 + vegRnd() * 0.2, color: 0xffffff
+        });
+        const sp = new THREE.Sprite(mat);
+        const ang = vegRnd() * Math.PI * 2;
+        const rad = 140 + vegRnd() * 140;
+        sp.position.set(Math.cos(ang) * rad, 75 + vegRnd() * 40, Math.sin(ang) * rad);
+        sp.scale.set(55 + vegRnd() * 55, 17 + vegRnd() * 10, 1);
+        cloudGroup.add(sp);
+    }
+
+    // Солнце: аддитивный спрайт в направлении диска неба (значение цвета >1,
+    // чтобы bloom давал настоящий ореол, а не плоский белый круг).
+    const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: cloudTex, transparent: true, depthWrite: false, opacity: 0.9,
+        color: new THREE.Color(1.5, 1.18, 0.72), blending: THREE.AdditiveBlending
+    }));
+    sunSprite.position.copy(sunDir).multiplyScalar(385);
+    sunSprite.scale.set(150, 150, 1);
+    skyDome.add(sunSprite);
+}
