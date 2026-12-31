@@ -21,11 +21,20 @@ const cameraRig = (() => {
 
     function reset() { yaw = Math.PI; pitch = 0.14; }
 
+    let wasSniping = false;
     function update(dt, active) {
         if (keys['KeyQ']) yaw += 1.6 * dt;
         if (keys['KeyE']) yaw -= 1.6 * dt;
 
         const sniping = !!(sniper && player && player.alive);
+        if (sniping && !wasSniping) {
+            // Вход в прицел: виртуальный луч обзора синхронизируем с текущим стволом,
+            // чтобы картинка не прыгала (barrelPitch < 0 — ствол поднят).
+            yaw = player.yaw + player.turretYaw;
+            pitch = Math.max(-0.5, Math.min(0.68, player.barrelPitch));
+        }
+        if (!sniping && wasSniping && pitch < -0.08) pitch = -0.08; // выход: обычная камера не ниже -0.08
+        wasSniping = sniping;
         const targetFov = sniping ? FOV_ZOOM : FOV_NORM;
         if (Math.abs(camera.fov - targetFov) > 0.05) {
             camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 10);
@@ -70,7 +79,7 @@ const cameraRig = (() => {
     function rotate(dx, dy) {
         const sens = sniper ? 0.0022 : 0.0042;
         yaw -= dx * sens;
-        pitch = Math.max(-0.08, Math.min(0.68, pitch + dy * sens));
+        pitch = Math.max(sniper ? -0.5 : -0.08, Math.min(0.68, pitch + dy * sens)); // в прицеле можно целиться вверх
     }
 
     el.addEventListener('mousedown', e => {
@@ -109,5 +118,5 @@ const cameraRig = (() => {
     el.addEventListener('touchend', endTouch, { passive: true });
     el.addEventListener('touchcancel', endTouch, { passive: true });
 
-    return { update, reset };
+    return { update, reset, rotate, viewYawPitch: () => ({ yaw, pitch }) };
 })();

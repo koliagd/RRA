@@ -253,7 +253,7 @@ function buildProceduralTank(tank) {
     tank.pivot.add(tank.barrel);
 
     const mantlet = mk(new THREE.CylinderGeometry(0.24 * BR, 0.27 * BR, 0.56 * TS, 12), mAccent, [0, 0, 0.06], tank.barrel);
-    mantlet.rotation.z = Math.PI / 2;
+    mantlet.rotation.x = Math.PI / 2;
     const gunTube = mk(new THREE.CylinderGeometry(0.085 * BR, 0.125 * BR, V.barrelLen, 16), mArmor, [0, 0, V.barrelLen / 2 + 0.03], tank.barrel);
     gunTube.rotation.x = Math.PI / 2;
     [0.35, 0.6, 0.85].forEach(f => { // теплозащитные муфты ствола
