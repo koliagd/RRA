@@ -19,7 +19,7 @@
     void main(){
       vec3 c = texture2D(tInput, vUv).rgb;
       float l = max(c.r, max(c.g, c.b));
-      float t = smoothstep(0.68, 1.02, l);
+      float t = smoothstep(0.84, 1.0, l); // кухня светлая: блумим только настоящие блики/яркости, не весь кадр
       gl_FragColor = vec4(c * t, 1.0);
     }
   `;
@@ -60,7 +60,7 @@
           if (all(greaterThan(prevUv, vec2(-0.25))) && all(lessThan(prevUv, vec2(1.25)))) {
             vec2 vel = vUv - prevUv;
             float velPx = length(vel * uResolution);
-            float wgt = clamp(velPx / 13.0, 0.0, 1.0) * uMotionStrength * 0.95; // СИЛЬНЫЙ: полная сила уже от 13 px/кадр
+            float wgt = clamp(velPx / 26.0, 0.0, 1.0) * uMotionStrength * 0.85; // сильный, но без каши: полная сила от 26 px/кадр
             if (wgt > 0.003) {
               vec3 acc = vec3(0.0);
               for (int i = 0; i < 16; i++) {
@@ -70,7 +70,7 @@
               }
               acc /= 16.0;
               vec3 hist = texture2D(tPrev, clamp(prevUv, vec2(0.001), vec2(0.999))).rgb;
-              acc = mix(acc, hist, 0.45);
+              acc = mix(acc, hist, 0.35);
               col = mix(cur, acc, wgt);
             }
           }
@@ -80,7 +80,7 @@
                  + texture2D(tBloom1, vUv).rgb * 0.7
                  + texture2D(tBloom2, vUv).rgb * 0.45;
       col += bloom * uBloomStrength;
-      col = aces(col * 1.16);
+      col = aces(col * 1.02);
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = mix(vec3(luma), col, 1.14);
       col = pow(clamp(col, 0.0, 1.0), vec3(0.4545));
@@ -108,7 +108,7 @@
         tBloom0: { value: null }, tBloom1: { value: null }, tBloom2: { value: null },
         uPrevVP: { value: this.prevVP }, uInvProj: { value: new THREE.Matrix4() }, uInvView: { value: new THREE.Matrix4() },
         uResolution: { value: new THREE.Vector2(1, 1) }, uHasPrev: { value: 0 },
-        uMotionStrength: { value: 1.0 }, uBloomStrength: { value: 0.9 }
+        uMotionStrength: { value: 1.0 }, uBloomStrength: { value: 0.45 }
       }, FINAL_FRAG);
       this.levels = []; this.sceneRT = null; this.prevRT = null;
     }
