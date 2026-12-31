@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#141b25">
-  <meta name="description" content="Rolling Red Apple (RRA) — яблочный раннер по кухонному столу. Игра офлайн и P2P-дуэли.">
-  <title>Rolling Red Apple — RRA</title>
+  <meta name="description" content="Выбор игры: Rolling Red Apple (RRA) — яблочный раннер по кухонному столу, или Boom Tanks — танковые бои 3 на 3 с bloom и motion blur.">
+  <title>Игры — RRA &amp; Boom Tanks</title>
   <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA3MiA3MiIgZmlsbD0ibm9uZSI+PHBhdGggZD0iTTM1IDE4Yy0zLTctMS0xMiAzLTE1IiBzdHJva2U9IiM3NDQxMWYiIHN0cm9rZS13aWR0aD0iNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTM5IDEzYzItOCAxMS05IDE3LTYtMiA3LTkgMTAtMTcgNloiIGZpbGw9IiMyZWQ1NzMiLz48cGF0aCBkPSJNMzYgMjJjLTctNy0yMS02LTI3IDUtOCAxNSAzIDM2IDE1IDM5IDYgMiA4LTIgMTItMnM2IDQgMTIgMmMxMi0zIDIzLTI0IDE1LTM5LTYtMTEtMjAtMTItMjctNVoiIGZpbGw9IiNmZjQ3NTciIHN0cm9rZT0iI2E5MWYzOSIgc3Ryb2tlLXdpZHRoPSIyIi8+PHBhdGggZD0iTTE3IDMyYy0zIDUtMyAxMS0xIDE2IiBzdHJva2U9IiNmZjlhYTMiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTM0IDIzYzQgMiA3IDIgMTEgMCIgc3Ryb2tlPSIjZDkyZjQzIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjwvc3ZnPgo=" type="image/svg+xml">
   <style>
 :root{color-scheme:dark;--bg:rgba(13,18,26,.78);--card:#1b2430;--acc:#ff4757;--acc-dark:#d92f43;--sec:#2ed573;--txt:#f1f2f6;--mut:#a9b5c5;--line:rgba(255,255,255,.13);--safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px);--safe-right:env(safe-area-inset-right,0px)}
@@ -98,6 +98,33 @@ textarea::placeholder{color:#6f8198}
 
 </style>
   <style>
+/* Экран выбора игры (хаб RRA / Boom Tanks) */
+#hub-overlay{z-index:20;background:radial-gradient(120% 90% at 50% 0%,rgba(59,43,62,.92),var(--bg) 60%),var(--bg)}
+.hub-panel{max-width:760px}
+.hub-sub{margin-bottom:20px}
+.hub-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;text-align:left}
+.game-card{display:flex;flex-direction:column;padding:22px 20px;border:1px solid var(--line);border-radius:18px;color:var(--txt);box-shadow:0 14px 34px rgba(0,0,0,.32)}
+.card-rra{background:linear-gradient(165deg,#3a1f2b 0%,#241a2e 55%,#1b2430 100%)}
+.card-tanks{background:linear-gradient(165deg,#22382a 0%,#1a2b22 55%,#141c27 100%)}
+.game-card-icon{font-size:44px;line-height:1;margin-bottom:12px;filter:drop-shadow(0 6px 12px rgba(0,0,0,.45))}
+.game-card h2{font-size:24px;line-height:1.1;letter-spacing:-.4px;color:#fff;margin-bottom:3px}
+.game-card-sub{font-size:11px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:#ffb3ba;margin-bottom:9px}
+.card-tanks .game-card-sub{color:#ffb26b}
+.game-card-desc{flex:1;font-size:13px;line-height:1.55;color:var(--mut);margin-bottom:14px}
+.game-card-badges{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+.fx-badge{font-size:10px;font-weight:800;letter-spacing:.4px;padding:4px 9px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07);color:#dbe7f3}
+.fx-badge-hot{border-color:rgba(255,178,71,.55);background:rgba(255,150,40,.18);color:#ffd9a0}
+.game-card-btn{margin-bottom:0;text-decoration:none}
+.btn-tanks{background:linear-gradient(135deg,#f2993f,#e85d33);box-shadow:0 6px 18px rgba(242,132,63,.25)}
+.btn-tanks:hover{background:linear-gradient(135deg,#ffb05e,#f9734f)}
+@media (max-width:640px){
+  .hub-grid{grid-template-columns:1fr}
+  .game-card{padding:18px 16px}
+  .game-card-icon{font-size:36px}
+}
+
+</style>
+  <style>
 @media (pointer:coarse),(max-width:820px){.desktop-controls{display:none}.mobile-controls{display:block}body.is-playing #swipe-hint{display:flex}}
 @media (max-width:520px){.panel{padding:23px 20px;border-radius:21px}h1{font-size:27px}.sub{font-size:13px}.brand-mark{margin-bottom:11px}.brand-mark img{width:50px;height:50px}.hud-box{min-width:65px;padding:7px 9px}.hud-val{font-size:18px}.hud-lbl{font-size:9px;letter-spacing:.6px}#hud{padding:10px 12px;padding-top:max(10px,var(--safe-top));grid-template-columns:1fr auto;gap:6px}#wind-hud{grid-row:2;grid-column:1/-1}#wind-hud .hud-val{font-size:13px}#p2p-rival-hud{grid-column:2;grid-row:1}#event-banner{top:22%;font-size:15px}#event-banner.graze{font-size:14px}#swipe-hint{gap:6px;font-size:9px;padding:7px 9px}}
 @media (max-width:350px){.panel{padding:20px 15px}h1{font-size:24px}.btn{font-size:14px}.hud-left{gap:5px}.hud-box{min-width:60px;padding:6px 7px}#swipe-hint{gap:5px;font-size:8px}}
@@ -121,7 +148,37 @@ textarea::placeholder{color:#6f8198}
     <div id="event-banner" role="status" aria-live="polite"></div>
     <div id="swipe-hint" aria-hidden="true"><span>Влево / вправо — полосы</span><i></i><span>Вверх — прыжок</span><i></i><span>Вниз — подкат</span></div>
 
-    <section class="overlay" id="menu-overlay" aria-labelledby="game-title">
+    <section class="overlay" id="hub-overlay" aria-labelledby="hub-title">
+      <div class="panel hub-panel">
+        <div class="brand-mark" aria-hidden="true"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA3MiA3MiIgZmlsbD0ibm9uZSI+PHBhdGggZD0iTTM1IDE4Yy0zLTctMS0xMiAzLTE1IiBzdHJva2U9IiM3NDQxMWYiIHN0cm9rZS13aWR0aD0iNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTM5IDEzYzItOCAxMS05IDE3LTYtMiA3LTkgMTAtMTcgNloiIGZpbGw9IiMyZWQ1NzMiLz48cGF0aCBkPSJNMzYgMjJjLTctNy0yMS02LTI3IDUtOCAxNSAzIDM2IDE1IDM5IDYgMiA4LTIgMTItMnM2IDQgMTIgMmMxMi0zIDIzLTI0IDE1LTM5LTYtMTEtMjAtMTItMjctNVoiIGZpbGw9IiNmZjQ3NTciIHN0cm9rZT0iI2E5MWYzOSIgc3Ryb2tlLXdpZHRoPSIyIi8+PHBhdGggZD0iTTE3IDMyYy0zIDUtMyAxMS0xIDE2IiBzdHJva2U9IiNmZjlhYTMiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTM0IDIzYzQgMiA3IDIgMTEgMCIgc3Ryb2tlPSIjZDkyZjQzIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjwvc3ZnPgo=" width="55" height="55" alt=""><span>ИГРЫ</span></div>
+        <p class="eyebrow">ВЫБОР ИГРЫ</p>
+        <h1 id="hub-title">Во что <span>играем?</span></h1>
+        <p class="sub hub-sub">Две игры в одном месте. Выбери карточку — и вперёд!</p>
+
+        <div class="hub-grid">
+          <article class="game-card card-rra">
+            <div class="game-card-icon" aria-hidden="true">🍎</div>
+            <h2>RRA</h2>
+            <p class="game-card-sub">Rolling Red Apple · кухонный раннер</p>
+            <p class="game-card-desc">Катись по столу сквозь кухню! Прыгай через дырки, уворачивайся от вагонов, ветра и вилки обедающего человека. Офлайн и P2P-дуэли по коду.</p>
+            <div class="game-card-badges"><span class="fx-badge">3 полосы</span><span class="fx-badge">Офлайн</span><span class="fx-badge">P2P-дуэль</span></div>
+            <button class="btn btn-primary game-card-btn" id="choose-rra-btn" type="button">Играть в RRA ▶</button>
+          </article>
+
+          <article class="game-card card-tanks">
+            <div class="game-card-icon" aria-hidden="true">💥</div>
+            <h2>Boom Tanks</h2>
+            <p class="game-card-sub">Танковые бои 3 на 3 · поле и избушки</p>
+            <p class="game-card-desc">Веди команду из трёх танков против врага: холмы, трамплины, стога сена и разрушаемые бочки. Победит тот, кто первым разнесёт весь чужой отряд.</p>
+            <div class="game-card-badges"><span class="fx-badge fx-badge-hot">✨ Bloom</span><span class="fx-badge fx-badge-hot">〰 Motion Blur</span><span class="fx-badge">3 на 3</span></div>
+            <a class="btn btn-tanks game-card-btn" id="choose-tanks-btn" href="boom-tanks.html">Играть в Boom Tanks ▶</a>
+          </article>
+        </div>
+        <p class="menu-footer">RRA · Boom Tanks · без установки</p>
+      </div>
+    </section>
+
+    <section class="overlay" id="menu-overlay" aria-labelledby="game-title" hidden>
       <div class="panel menu-panel">
         <div class="brand-mark" aria-hidden="true"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA3MiA3MiIgZmlsbD0ibm9uZSI+PHBhdGggZD0iTTM1IDE4Yy0zLTctMS0xMiAzLTE1IiBzdHJva2U9IiM3NDQxMWYiIHN0cm9rZS13aWR0aD0iNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTM5IDEzYzItOCAxMS05IDE3LTYtMiA3LTkgMTAtMTcgNloiIGZpbGw9IiMyZWQ1NzMiLz48cGF0aCBkPSJNMzYgMjJjLTctNy0yMS02LTI3IDUtOCAxNSAzIDM2IDE1IDM5IDYgMiA4LTIgMTItMnM2IDQgMTIgMmMxMi0zIDIzLTI0IDE1LTM5LTYtMTEtMjAtMTItMjctNVoiIGZpbGw9IiNmZjQ3NTciIHN0cm9rZT0iI2E5MWYzOSIgc3Ryb2tlLXdpZHRoPSIyIi8+PHBhdGggZD0iTTE3IDMyYy0zIDUtMyAxMS0xIDE2IiBzdHJva2U9IiNmZjlhYTMiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTM0IDIzYzQgMiA3IDIgMTEgMCIgc3Ryb2tlPSIjZDkyZjQzIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjwvc3ZnPgo=" width="62" height="62" alt=""><span>RRA</span></div>
         <p class="eyebrow">КУХОННЫЙ РАННЕР</p>
@@ -129,6 +186,7 @@ textarea::placeholder{color:#6f8198}
         <p class="sub">Катись по столу сквозь кухню! Прыгай через дырки, уворачивайся от вагонов, ветра и вилки обедающего человека.</p>
 
         <div id="main-buttons">
+          <button class="btn btn-sec btn-sm" id="open-hub-btn" type="button">← Выбор игры</button>
           <button class="btn btn-primary" id="start-offline-btn" type="button"><span class="btn-icon" aria-hidden="true">▶</span> Играть офлайн</button>
           <button class="btn btn-sec" id="open-p2p-btn" type="button"><span class="btn-icon" aria-hidden="true">⇄</span> P2P-дуэль по коду</button>
           <button class="btn btn-sec" id="open-shop-btn" type="button">🥕 Магазин · собрано <span id="menu-carrots">0</span></button>
@@ -169,6 +227,7 @@ textarea::placeholder{color:#6f8198}
         <div class="result-box"><div class="hud-lbl">Результат</div><div class="result-score"><span id="final-score">0</span> <small>м</small></div><div id="final-p2p-summary" hidden></div></div>
         <button class="btn btn-primary" id="restart-btn" type="button">Ещё раз</button>
         <button class="btn btn-sec" id="go-menu-btn" type="button">В меню</button>
+        <button class="btn btn-sec" id="go-hub-btn" type="button">← Выбор игры</button>
       </div>
     </section>
 
@@ -836,6 +895,54 @@ textarea::placeholder{color:#6f8198}
   $('room-code-in').addEventListener('input',event=>{event.target.value=event.target.value.replace(/\D/g,'').slice(0,6);});
   $('room-code-in').addEventListener('keydown',event=>{if(event.key==='Enter')R.p2p.connect();});
   renderShop();
+})();
+
+</script>
+  <script>
+(() => {
+  'use strict';
+  const R = window.RRA, $ = R.$;
+  const hub = $('hub-overlay'), menu = $('menu-overlay');
+  if (!hub || !menu) return;
+
+  function showHub() {
+    menu.hidden = true;
+    hub.hidden = false;
+    if (location.hash !== '#hub') history.replaceState(null, '', '#hub');
+  }
+
+  function showRraMenu() {
+    hub.hidden = true;
+    menu.hidden = false;
+    if (location.hash !== '#rra') history.replaceState(null, '', '#rra');
+    const start = $('start-offline-btn');
+    if (start) start.focus({ preventScroll: true });
+  }
+
+  // Глубокая ссылка ?game=boom-tanks сразу ведёт в танки, а #rra — в меню RRA.
+  const params = new URLSearchParams(location.search);
+  const gameParam = params.get('game');
+  if (gameParam === 'boom-tanks' || gameParam === 'tanks') {
+    location.replace('boom-tanks.html');
+    return;
+  }
+  if (location.hash === '#rra') showRraMenu(); else showHub();
+
+  window.addEventListener('hashchange', () => {
+    if (location.hash === '#rra') {
+      // Не перехватываем экран, если игрок уже в самой игре RRA.
+      if (document.body.classList.contains('is-playing')) return;
+      hub.hidden = true;
+      menu.hidden = false;
+    } else if (location.hash === '#hub' && !document.body.classList.contains('is-playing')) showHub();
+  });
+
+  $('choose-rra-btn').addEventListener('click', showRraMenu);
+  $('open-hub-btn').addEventListener('click', showHub);
+  $('go-hub-btn').addEventListener('click', () => {
+    if (R.game && R.game.toMenu) R.game.toMenu();
+    showHub();
+  });
 })();
 
 </script>

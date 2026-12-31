@@ -4,12 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#141b25">
-  <meta name="description" content="Rolling Red Apple (RRA) — яблочный раннер по кухонному столу. Игра офлайн и P2P-дуэли.">
-  <title>Rolling Red Apple — RRA</title>
+  <meta name="description" content="Выбор игры: Rolling Red Apple (RRA) — яблочный раннер по кухонному столу, или Boom Tanks — танковые бои 3 на 3 с bloom и motion blur.">
+  <title>Игры — RRA &amp; Boom Tanks</title>
   <link rel="icon" href="assets/apple.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/menu.css">
   <link rel="stylesheet" href="css/hud.css">
+  <link rel="stylesheet" href="css/hub.css">
   <link rel="stylesheet" href="css/responsive.css">
 </head>
 <body>
@@ -28,7 +29,37 @@
     <div id="event-banner" role="status" aria-live="polite"></div>
     <div id="swipe-hint" aria-hidden="true"><span>Влево / вправо — полосы</span><i></i><span>Вверх — прыжок</span><i></i><span>Вниз — подкат</span></div>
 
-    <section class="overlay" id="menu-overlay" aria-labelledby="game-title">
+    <section class="overlay" id="hub-overlay" aria-labelledby="hub-title">
+      <div class="panel hub-panel">
+        <div class="brand-mark" aria-hidden="true"><img src="assets/apple.svg" width="55" height="55" alt=""><span>ИГРЫ</span></div>
+        <p class="eyebrow">ВЫБОР ИГРЫ</p>
+        <h1 id="hub-title">Во что <span>играем?</span></h1>
+        <p class="sub hub-sub">Две игры в одном месте. Выбери карточку — и вперёд!</p>
+
+        <div class="hub-grid">
+          <article class="game-card card-rra">
+            <div class="game-card-icon" aria-hidden="true">🍎</div>
+            <h2>RRA</h2>
+            <p class="game-card-sub">Rolling Red Apple · кухонный раннер</p>
+            <p class="game-card-desc">Катись по столу сквозь кухню! Прыгай через дырки, уворачивайся от вагонов, ветра и вилки обедающего человека. Офлайн и P2P-дуэли по коду.</p>
+            <div class="game-card-badges"><span class="fx-badge">3 полосы</span><span class="fx-badge">Офлайн</span><span class="fx-badge">P2P-дуэль</span></div>
+            <button class="btn btn-primary game-card-btn" id="choose-rra-btn" type="button">Играть в RRA ▶</button>
+          </article>
+
+          <article class="game-card card-tanks">
+            <div class="game-card-icon" aria-hidden="true">💥</div>
+            <h2>Boom Tanks</h2>
+            <p class="game-card-sub">Танковые бои 3 на 3 · поле и избушки</p>
+            <p class="game-card-desc">Веди команду из трёх танков против врага: холмы, трамплины, стога сена и разрушаемые бочки. Победит тот, кто первым разнесёт весь чужой отряд.</p>
+            <div class="game-card-badges"><span class="fx-badge fx-badge-hot">✨ Bloom</span><span class="fx-badge fx-badge-hot">〰 Motion Blur</span><span class="fx-badge">3 на 3</span></div>
+            <a class="btn btn-tanks game-card-btn" id="choose-tanks-btn" href="boom-tanks.html">Играть в Boom Tanks ▶</a>
+          </article>
+        </div>
+        <p class="menu-footer">RRA · Boom Tanks · без установки</p>
+      </div>
+    </section>
+
+    <section class="overlay" id="menu-overlay" aria-labelledby="game-title" hidden>
       <div class="panel menu-panel">
         <div class="brand-mark" aria-hidden="true"><img src="assets/apple.svg" width="62" height="62" alt=""><span>RRA</span></div>
         <p class="eyebrow">КУХОННЫЙ РАННЕР</p>
@@ -36,6 +67,7 @@
         <p class="sub">Катись по столу сквозь кухню! Прыгай через дырки, уворачивайся от вагонов, ветра и вилки обедающего человека.</p>
 
         <div id="main-buttons">
+          <button class="btn btn-sec btn-sm" id="open-hub-btn" type="button">← Выбор игры</button>
           <button class="btn btn-primary" id="start-offline-btn" type="button"><span class="btn-icon" aria-hidden="true">▶</span> Играть офлайн</button>
           <button class="btn btn-sec" id="open-p2p-btn" type="button"><span class="btn-icon" aria-hidden="true">⇄</span> P2P-дуэль по коду</button>
           <button class="btn btn-sec" id="open-shop-btn" type="button">🥕 Магазин · собрано <span id="menu-carrots">0</span></button>
@@ -76,6 +108,7 @@
         <div class="result-box"><div class="hud-lbl">Результат</div><div class="result-score"><span id="final-score">0</span> <small>м</small></div><div id="final-p2p-summary" hidden></div></div>
         <button class="btn btn-primary" id="restart-btn" type="button">Ещё раз</button>
         <button class="btn btn-sec" id="go-menu-btn" type="button">В меню</button>
+        <button class="btn btn-sec" id="go-hub-btn" type="button">← Выбор игры</button>
       </div>
     </section>
 
@@ -99,6 +132,7 @@
   <script defer src="js/input.js"></script>
   <script defer src="js/p2p.js"></script>
   <script defer src="js/ui.js"></script>
+  <script defer src="js/hub.js"></script>
   <script defer src="js/main.js"></script>
 </body>
 </html>
