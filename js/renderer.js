@@ -30,7 +30,7 @@
       this.canvas=canvas;this.frames=0;this.width=1;this.height=1;this.dpr=1;this.fx=undefined;this._sz=new THREE.Vector2(1,1);
       this.renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance',stencil:false});
       this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-      this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=0.82; // темнее: без выбеленной картинки
+      this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=0.60; // темнее: без выбеленной картинки
       this.renderer.outputEncoding=THREE.sRGBEncoding;
       this.renderer.setClearColor(0xe6d8c3,1);
       canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();R.showToast('Восстановление графики…');});
