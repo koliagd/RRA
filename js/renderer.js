@@ -23,50 +23,12 @@
       if(m.map&&m.map.canvas&&m.kind!=='apple'){for(let i=1;i<p.length-1;i++)this.textureTriangle([p[0],p[i],p[i+1]],m.map);}
       c.globalAlpha=1;
     }
-    render(scene,camera){const c=this.ctx;c.setTransform(this.dpr,0,0,this.dpr,0,0);c.globalAlpha=1;c.globalCompositeOperation='source-over';c.fillStyle=rgba(rgb(scene.background),.45);c.fillRect(0,0,this.width,this.height); /*полупрозрачная заливка: шлейф движения*/scene.updateMatrixWorld();const basis=this.cameraBasis(camera),faces=[];const visit=(node,inherited=0)=>{if(!node.visible)return;const order=node.renderOrder!==0?node.renderOrder:inherited;if(node.geometry)this.collect(node,faces,camera,basis,order);for(const child of node.children)visit(child,order);};visit(scene);this.tableFaces(faces,camera,basis);faces.sort((a,b)=>a.order-b.order||b.depth-a.depth);for(const face of faces)this.draw(face);this.frames++;}
+    render(scene,camera){const c=this.ctx;c.setTransform(this.dpr,0,0,this.dpr,0,0);c.globalAlpha=1;c.globalCompositeOperation='source-over';c.fillStyle=rgba(rgb(scene.background));c.fillRect(0,0,this.width,this.height);scene.updateMatrixWorld();const basis=this.cameraBasis(camera),faces=[];const visit=(node,inherited=0)=>{if(!node.visible)return;const order=node.renderOrder!==0?node.renderOrder:inherited;if(node.geometry)this.collect(node,faces,camera,basis,order);for(const child of node.children)visit(child,order);};visit(scene);this.tableFaces(faces,camera,basis);faces.sort((a,b)=>a.order-b.order||b.depth-a.depth);for(const face of faces)this.draw(face);this.frames++;}
   }
   class WebGLRenderer{
-    constructor(canvas){
-      this.canvas=canvas;this.frames=0;this.width=1;this.height=1;this.dpr=1;this.fx=undefined;this._sz=new THREE.Vector2(1,1);
-      this.renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance',stencil:false});
-      this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-      this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.06;
-      this.renderer.outputEncoding=THREE.sRGBEncoding;
-      this.renderer.setClearColor(0xe6d8c3,1);
-      canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();R.showToast('Восстановление графики…');});
-      canvas.addEventListener('webglcontextrestored',()=>{this.fx=undefined;R.showToast('Графика восстановлена');});
-    }
-    initFX(){
-      // Постобработка (bloom + сильный motion blur) из js/postfx.js; ?fx=off — прямой рендер.
-      try{
-        const off=new URLSearchParams(window.location.search).get('fx')==='off';
-        if(off||!R.PostFX)throw new Error('postfx off');
-        this.fx=new R.PostFX(this.renderer);
-        if(!this.fx.hdr)throw new Error('no HDR render targets');
-        this.renderer.toneMapping=THREE.NoToneMapping; // ACES теперь в финальном шейдере
-        this.renderer.outputEncoding=THREE.LinearEncoding;
-      }catch(e){
-        this.fx=null;
-        this.renderer.toneMapping=THREE.ACESFilmicToneMapping;
-        this.renderer.outputEncoding=THREE.sRGBEncoding;
-      }
-    }
-    setSize(w,h){
-      this.width=Math.max(1,w);this.height=Math.max(1,h);
-      this.dpr=Math.min(window.devicePixelRatio||1,window.matchMedia('(pointer:coarse)').matches?1.5:2);
-      this.renderer.setPixelRatio(this.dpr);this.renderer.setSize(this.width,this.height,false);
-      if(this.fx){this.renderer.getDrawingBufferSize(this._sz);this.fx.resize(this._sz.x,this._sz.y);}
-    }
-    render(scene,camera){
-      if(R.world&&R.world.updateTableMesh)R.world.updateTableMesh();
-      if(this.fx===undefined)this.initFX();
-      if(this.fx){
-        this.renderer.getDrawingBufferSize(this._sz);
-        if(this.fx.w!==this._sz.x||this.fx.h!==this._sz.y)this.fx.resize(this._sz.x,this._sz.y);
-        this.fx.render(scene,camera);
-      }else this.renderer.render(scene,camera);
-      this.frames++;
-    }
+    constructor(canvas){this.canvas=canvas;this.frames=0;this.width=1;this.height=1;this.dpr=1;this.renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance',stencil:false});this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.06;this.renderer.setClearColor(0xe6d8c3,1);canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();R.showToast('Восстановление графики…');});canvas.addEventListener('webglcontextrestored',()=>R.showToast('Графика восстановлена'));}
+    setSize(w,h){this.width=Math.max(1,w);this.height=Math.max(1,h);this.dpr=Math.min(window.devicePixelRatio||1,window.matchMedia('(pointer:coarse)').matches?1.5:2);this.renderer.setPixelRatio(this.dpr);this.renderer.setSize(this.width,this.height,false);}
+    render(scene,camera){if(R.world&&R.world.updateTableMesh)R.world.updateTableMesh();this.renderer.render(scene,camera);this.frames++;}
   }
   R.CanvasRenderer=Renderer;R.Renderer=R.useThree?WebGLRenderer:Renderer;R.rendererMode=R.useThree?'webgl':'canvas';
 })();
