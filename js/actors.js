@@ -19,11 +19,13 @@
   const player=createApple('#d62828','#fcbf49',false);scene.add(player.root);player.root.position.set(0,.66,0);
   const rival=createApple('#2ed573','#feca57',true);rival.root.visible=rival.shadow.visible=false;scene.add(rival.root);
   // --- Motion blur яблока: velocity-based, подкадровая аккумуляция (sub-frame trail) ---
-  // Копим позы яблока (позиция + вращение + squash) за shutter-окно и каждый кадр рисуем
-  // 6 полупрозрачных копий на сэмплах 24 FPS (лагги 41..250 мс) позади текущей позы, каждая полностью растянута вдоль вектора скорости на шаг сэмпла с запасом — одна сплошная смазанная масса, а не отдельные клоны: при высокой скорости
+  // Копим позы яблока (позиция + вращение + squash) каждый кадр (на частоте экрана) за shutter-окно
+  // и рисуем 15 полупрозрачных копий на лаггах 12..180 мс позади текущей позы. Копии умеренно
+  // растянуты вдоль скорости, а края у них мягкие (fresnel-затухание альфы на силуэте) — очертаний
+  // отдельных клонов не видно, масса смазанная: при высокой скорости
   // копии вытягивают яблоко в шлейф вдоль траектории (как на фото), при остановке скорость
   // по окну 80 мс ~ 0 -> все копии прозрачны, яблоко полностью чёткое.
-  const TRAIL_N=6,TRAIL_STEP=1/24,TRAIL_WINDOW=.32; // TRAIL_STEP: только яблоко сэмплируется в 24 FPS
+  const TRAIL_N=15,TRAIL_STEP=.012,TRAIL_WINDOW=.24; // лагги копий по времени; сэмплы — каждый кадр экрана
   const trailSamples=[],trailGhosts=[];
   let trailTime=0,trailSpeed=0;
   const trailTmpQ=R.useThree?new R.Quaternion():null;
@@ -34,7 +36,11 @@
       const root=new R.Group();root.renderOrder=3;root.visible=false;
       const squash=new R.Group(),spin=player.spin.clone(true);root.add(squash);squash.add(spin);
       const mats=[],bodyMats=[],leafMats=[];
-      spin.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;o.material=o.material.clone();o.material.transparent=true;o.material.depthWrite=false;o.material.opacity=0;mats.push(o.material);}});
+      spin.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;o.material=o.material.clone();o.material.transparent=true;o.material.depthWrite=false;o.material.opacity=0;
+        // мягкий силуэт: альфа спадает к краям меша (по нормали к взгляду) — без видимых очертаний клонов
+        o.material.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <dithering_fragment>','gl_FragColor.a *= pow(clamp(abs(dot(normalize(normal),normalize(vViewPosition))),0.0,1.0),1.35);\n#include <dithering_fragment>');};
+        o.material.customProgramCacheKey=()=>'appleGhostSoft';
+        mats.push(o.material);}});
       const bm0=spin.children[0],lm0=spin.children[3]&&spin.children[3].children?spin.children[3].children[0]:null;
       if(bm0&&bm0.isMesh)bodyMats.push(bm0.material);
       if(lm0&&lm0.isMesh)leafMats.push(lm0.material);
@@ -57,8 +63,7 @@
     trailTime+=dt;
     const pos=player.root.position;let last=trailSamples[trailSamples.length-1];
     if(last&&(trailTime-last.t>.25||pos.distanceTo(last.pos)>2.5)){clearAppleTrail();last=null;}
-    if(!last||trailTime-last.t>=TRAIL_STEP-.002) // поза яблока пишется только в 24 FPS; игра идёт в полный FPS
-      trailSamples.push({t:trailTime,pos:pos.clone(),quat:player.spin.quaternion.clone(),sc:player.squash.scale.clone(),sy:player.squash.position.y,rz:player.squash.rotation.z});
+    trailSamples.push({t:trailTime,pos:pos.clone(),quat:player.spin.quaternion.clone(),sc:player.squash.scale.clone(),sy:player.squash.position.y,rz:player.squash.rotation.z}); // каждый кадр экрана
     while(trailSamples.length&&trailSamples[0].t<trailTime-TRAIL_WINDOW)trailSamples.shift();
     const bp=trailSampleAt(trailTime-.08);
     let sp=0;
@@ -71,14 +76,14 @@
       if(g.bodyMats.length&&g.bodyMats[0].map!==bm.map)g.bodyMats.forEach(m=>{m.map=bm.map;if(m.color&&bm.color&&m.color.copy)m.color.copy(bm.color);m.needsUpdate=true;});
       if(g.leafMats.length&&lm.color&&g.leafMats[0].color&&g.leafMats[0].color.copy&&!g.leafMats[0].color.equals(lm.color))g.leafMats.forEach(m=>m.color.copy(lm.color));
       const s=trailSampleAt(trailTime-g.lag);
-      const op=.30*Math.pow(1-i/(TRAIL_N+.5),.8)*factor;
+      const op=.32*Math.pow(1-i/(TRAIL_N+.5),1.2)*factor;
       if(!s||op<.004){g.root.visible=false;continue;}
       const{a,b,f}=s;
       g.root.position.copy(a.pos).lerp(b.pos,f);
       { // растяжение копии вдоль вектора скорости (stretch-матрица I+(k-1)dd^T): смаз, а не клон
         const vx=pos.x-g.root.position.x,vy=pos.y-g.root.position.y,vz=pos.z-g.root.position.z;
         const len=Math.hypot(vx,vy,vz),spd=g.lag>0?len/g.lag:0;
-        const k=1+Math.min(1.9,spd*TRAIL_STEP*1.9/1.46); // длина растяжения >= шага сэмпла с запасом: сплошной смаз без разрывов
+        const k=1+Math.min(.85,spd*TRAIL_STEP*1.6/1.46); // умеренное растяжение: перекрывает шаг копий, но не тянет в сосиску
         if(len>1e-3&&k>1.01){
           const dx=vx/len,dy=vy/len,dz=vz/len,sv=k-1,e=trailTmpM.elements;
           e[0]=1+sv*dx*dx;e[1]=sv*dy*dx;e[2]=sv*dz*dx;e[3]=0;

@@ -8,17 +8,28 @@
   // предыдущей VP-матрицей камеры даёт экранный вектор скорости каждого пикселя, 16 тапов
   // вдоль него. Motion blur самого яблока — отдельно в js/actors.js: velocity-based
   // подкадровый шлейф по истории поз яблока (на месте яблоко остаётся полностью чётким).
-  // Игра рендерится в полный FPS; в 24 FPS сэмплируется только яблоко (velocity-trail в actors.js).
+  // Плюс shutter-смаз всего движущегося на частоте экрана: накопленные прошлые кадры
+  // подмешиваются с маской по разнице с текущим кадром — движется = смазано, стоит = чётко.
   // Финал: ACES, насыщенность, контраст, виньетка, гамма в sRGB.
   // Свечения (bloom) нет специально. Включается автоматически; ?fx=off — прямой рендер.
   const FS_VERT = `
     varying vec2 vUv;
     void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
   `;
+  const ACC_FRAG = `
+    uniform sampler2D tScene; uniform sampler2D tAcc; uniform float uReset; uniform float uKeep;
+    varying vec2 vUv;
+    void main(){
+      vec3 s = texture2D(tScene, vUv).rgb;
+      vec3 t = texture2D(tAcc, vUv).rgb;
+      vec3 c = uReset > 0.5 ? s : mix(s, t, uKeep);
+      gl_FragColor = vec4(c, 1.0);
+    }
+  `;
   const FINAL_FRAG = `
-    uniform sampler2D tScene; uniform sampler2D tDepth;
+    uniform sampler2D tScene; uniform sampler2D tAcc; uniform sampler2D tDepth;
     uniform mat4 uPrevVP; uniform mat4 uInvProj; uniform mat4 uInvView;
-    uniform vec2 uResolution; uniform float uHasPrev; uniform float uMotionStrength;
+    uniform vec2 uResolution; uniform float uHasPrev; uniform float uMotionStrength; uniform float uAccStrength;
     uniform float uHDR; uniform float uExposure;
     varying vec2 vUv;
     vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
@@ -59,6 +70,12 @@
           }
         }
       }
+      if (uHasPrev > 0.5 && uAccStrength > 0.003) { // смаз всего движущегося на частоте экрана (маска — разница кадров)
+        vec3 acc = texture2D(tAcc, vUv).rgb;
+        float diff = length(cur - acc);
+        float mw = clamp(diff * 2.5, 0.0, 1.0) * uAccStrength;
+        col = mix(col, acc, mw);
+      }
       col = toDisplay(col);
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = mix(vec3(luma), col, 1.14);
@@ -86,14 +103,15 @@
       this.fsQuad.frustumCulled = false;
       this.fsScene.add(this.fsQuad);
       const fsMat = (uniforms, frag) => new THREE.ShaderMaterial({ uniforms, vertexShader: FS_VERT, fragmentShader: frag, depthTest: false, depthWrite: false });
+      this.accMat = fsMat({ tScene: { value: null }, tAcc: { value: null }, uReset: { value: 1 }, uKeep: { value: 0.6 } }, ACC_FRAG);
       this.finalMat = fsMat({
-        tScene: { value: null }, tDepth: { value: null },
+        tScene: { value: null }, tAcc: { value: null }, tDepth: { value: null },
         uPrevVP: { value: this.prevVP }, uInvProj: { value: new THREE.Matrix4() }, uInvView: { value: new THREE.Matrix4() },
         uResolution: { value: new THREE.Vector2(1, 1) }, uHasPrev: { value: 0 },
-        uMotionStrength: { value: 1.0 },
+        uMotionStrength: { value: 1.0 }, uAccStrength: { value: 0.45 },
         uHDR: { value: this.hdr ? 1 : 0 }, uExposure: { value: this.hdr ? 0.60 : 1.0 } // 0.60: заметно темнее, без выбеленной картинки
       }, FINAL_FRAG);
-      this.sceneRT = null;
+      this.sceneRT = null; this.accRTs = []; this.accIdx = 0; // накопление прошлых кадров для shutter-смаза (ping-pong)
     }
     makeRT(w, h, depth) {
       const o = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: this.rtType, depthBuffer: !!depth, stencilBuffer: false };
@@ -106,7 +124,10 @@
       this.w = w; this.h = h;
       const dispose = rt => { if (rt) { if (rt.depthTexture) rt.depthTexture.dispose(); rt.dispose(); } };
       dispose(this.sceneRT);
+      this.accRTs.forEach(dispose);
       this.sceneRT = this.makeRT(w, h, true);
+      this.accRTs = [this.makeRT(w, h, false), this.makeRT(w, h, false)];
+      this.accIdx = 0;
       this.hasPrev = false;
       const U = this.finalMat.uniforms;
       U.tScene.value = this.sceneRT.texture; U.tDepth.value = this.sceneRT.depthTexture;
@@ -122,7 +143,17 @@
       U.uHasPrev.value = validPrev ? 1 : 0; // телепорт камеры (старт/респавн/смена сцены) — кадр без блюра
       U.uInvProj.value.copy(camera.projectionMatrixInverse);
       U.uInvView.value.copy(camera.matrixWorld); // ОБРАТНАЯ к view: view-space -> world (matrixWorldInverse тут даст зеркальный мусор)
+      U.tAcc.value = this.accRTs[this.accIdx].texture;
       this.drawQuad(this.finalMat, null);
+      { // обновляем накопление на частоте рендера: прошлые кадры затухают шлейфом
+        const read = this.accRTs[this.accIdx], write = this.accRTs[1 - this.accIdx];
+        const AU = this.accMat.uniforms;
+        AU.tScene.value = this.sceneRT.texture;
+        AU.tAcc.value = read.texture;
+        AU.uReset.value = validPrev ? 0 : 1;
+        this.drawQuad(this.accMat, write);
+        this.accIdx = 1 - this.accIdx;
+      }
       this.prevVP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       this.prevCamPos.copy(camera.position); this.prevFov = camera.fov;
       this.hasPrev = true;
