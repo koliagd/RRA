@@ -671,7 +671,7 @@ textarea::placeholder{color:#6f8198}
       const U = this.finalMat.uniforms;
       U.uHasPrev.value = this.hasPrev ? 1 : 0;
       U.uInvProj.value.copy(camera.projectionMatrixInverse);
-      U.uInvView.value.copy(camera.matrixWorldInverse);
+      U.uInvView.value.copy(camera.matrixWorld); // ОБРАТНАЯ к view: view-space -> world (matrixWorldInverse тут даст зеркальный мусор)
       this.drawQuad(this.finalMat, null);
       this.copyMat.uniforms.tInput.value = this.sceneRT.texture;
       this.drawQuad(this.copyMat, this.prevRT);
