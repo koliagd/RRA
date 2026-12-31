@@ -4,7 +4,7 @@
 // спокойнее — перестрелки тянутся дольше и дают время уклониться. Ходовые качества
 // (force/maxSpd/turn) специально не трогаем: медленнее стал геймплей, а не танки.
 const BOT_SPECS = { hp: 440, dmg: 20, reload: 2.25, force: 19.5, maxSpd: 10.5, turn: 1.85, turret: 1.9, shellSpd: 62, shellGrav: 4.4, shellLife: 3.6 }; // HP намного больше: перестрелки длиннее
-const PLAYER_SPECS = { hp: 520, dmg: 24, reload: 1.85, force: 21.2, maxSpd: 11.4, turn: 2.0, turret: 2.3, shellSpd: 66, shellGrav: 4.2, shellLife: 3.6 };
+const PLAYER_SPECS = { hp: 520, dmg: 24, reload: 0.85, force: 21.2, maxSpd: 11.4, turn: 2.0, turret: 2.3, shellSpd: 66, shellGrav: 4.2, shellLife: 3.6 }; // перезарядка игрока — быстрая, только у него
 const wheelOffsets = [new THREE.Vector3(-1.05,0,1.35), new THREE.Vector3(1.05,0,1.35), new THREE.Vector3(-1.05,0,-1.35), new THREE.Vector3(1.05,0,-1.35)];
 
 // --- РЕМАДЕЛЬ ТАНКА: три размерных варианта корпуса/башни/ствола ---
@@ -371,13 +371,15 @@ class Tank {
             while (loc > Math.PI) loc -= Math.PI*2; while (loc < -Math.PI) loc += Math.PI*2;
             let diff = loc - this.turretYaw;
             while (diff > Math.PI) diff -= Math.PI*2; while (diff < -Math.PI) diff += Math.PI*2;
-            const step = sp.turret * dt;
+            const step = this.isPlayer ? Infinity : sp.turret * dt; // игроку башня доворачивается мгновенно под любым углом
             this.turretYaw += Math.abs(diff) <= step ? diff : Math.sign(diff) * step;
 
             const hd = Math.max(2, Math.hypot(dx, dz));
             const dropComp = 0.5 * sp.shellGrav * Math.pow(hd / sp.shellSpd, 2);
-            const dp = Math.max(-0.48, Math.min(0.22, -Math.atan2((target.y - (this.pos.y + 0.76)) + dropComp, hd) - this.pitch * Math.cos(this.turretYaw)));
-            this.barrelPitch += (dp - this.barrelPitch) * Math.min(1, dt * 6);
+            const dp = this.isPlayer
+                ? Math.max(-0.85, Math.min(0.6, -Math.atan2((target.y - (this.pos.y + 0.76)) + dropComp, hd) - this.pitch * Math.cos(this.turretYaw)))
+                : Math.max(-0.48, Math.min(0.22, -Math.atan2((target.y - (this.pos.y + 0.76)) + dropComp, hd) - this.pitch * Math.cos(this.turretYaw)));
+            this.barrelPitch += (dp - this.barrelPitch) * Math.min(1, dt * (this.isPlayer ? 20 : 6)); // ствол игрока следует за прицелом почти сразу
         }
 
         this.recoil *= Math.pow(0.005, dt);
@@ -401,10 +403,24 @@ class Tank {
         this.rollVel  -= Math.sin(this.turretYaw) * 3.2;
         this.vel.addScaledVector(dir, -2.2);
 
+        // Гарантированное попадание — только у игрока и только по захваченной в прицеле цели:
+        // первый выстрел целится в точку упреждения, дальше снаряд сам подруливает (см. game.js).
+        let homingTank = null;
+        if (this.isPlayer && typeof reticleLockTank !== 'undefined' && reticleLockTank && reticleLockTank.alive && reticleLockTank.team !== this.team) {
+            homingTank = reticleLockTank;
+            const tp = homingTank.pos.clone(); tp.y += 0.9;
+            let flight = mzl.distanceTo(tp) / sp.shellSpd;
+            for (let i = 0; i < 2; i++) {
+                const aim = tp.clone().addScaledVector(homingTank.vel, flight);
+                aim.y += 0.5 * sp.shellGrav * flight * flight; // на падение снаряда за время полёта
+                dir.subVectors(aim, mzl).normalize();
+                flight = mzl.distanceTo(aim) / sp.shellSpd;
+            }
+        }
         spawnMuzzleFlash(mzl, dir);
         const sMesh = new THREE.Mesh(shellGeo, shellMat);
         sMesh.position.copy(mzl); sMesh.castShadow = true; scene.add(sMesh);
-        shells.push({ mesh: sMesh, vel: dir.multiplyScalar(sp.shellSpd), grav: sp.shellGrav, dmg: sp.dmg, owner: this, life: sp.shellLife });
+        shells.push({ mesh: sMesh, vel: dir.multiplyScalar(sp.shellSpd), grav: sp.shellGrav, dmg: sp.dmg, owner: this, life: sp.shellLife, homing: homingTank, speed: sp.shellSpd });
         spawnParticles(mzl, 0xffffff, 6, 3);
     }
 

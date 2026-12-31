@@ -46,7 +46,7 @@ const cameraRig = (() => {
             // Вход в прицел: виртуальный луч обзора синхронизируем с текущим стволом,
             // чтобы картинка не прыгала (barrelPitch < 0 — ствол поднят).
             yaw = player.yaw + player.turretYaw;
-            pitch = Math.max(-0.5, Math.min(0.68, player.barrelPitch));
+            pitch = Math.max(-0.85, Math.min(0.68, player.barrelPitch));
         }
         if (!sniping && wasSniping && pitch < -0.08) pitch = -0.08; // выход: обычная камера не ниже -0.08
         wasSniping = sniping;
@@ -95,7 +95,7 @@ const cameraRig = (() => {
     function rotate(dx, dy) {
         const sens = sniper ? 0.0022 : 0.0042;
         yaw -= dx * sens;
-        pitch = Math.max(sniper ? -0.5 : -0.08, Math.min(0.68, pitch + dy * sens)); // в прицеле можно целиться вверх
+        pitch = Math.max(sniper ? -0.85 : -0.08, Math.min(0.68, pitch + dy * sens)); // в прицеле можно целиться вверх
     }
 
     el.addEventListener('mousedown', e => {

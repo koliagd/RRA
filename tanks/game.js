@@ -20,6 +20,8 @@ const rangeEl = document.getElementById('reticle-range');
 const msgEl = document.getElementById('msg'), msgTitleEl = document.getElementById('msg-title'),
     msgDescEl = document.getElementById('msg-desc'), msgBtnEl = document.getElementById('msg-btn');
 const _aimDir = new THREE.Vector3(), _aimFar = new THREE.Vector3();
+var reticleLockTank = null; // танк под прицелом прямо сейчас (выстрел игрока по нему — гарантированный)
+const _h1 = new THREE.Vector3(), _h2 = new THREE.Vector3(), _h3 = new THREE.Vector3(), _h4 = new THREE.Vector3();
 let lastRange = -1, lastRespawnSec = -1;
 
 function animate(now) {
@@ -83,12 +85,13 @@ function animate(now) {
     const hit = hits.find(h => h.distance > 3);
     const aimPt = hit ? hit.point : ray.ray.at(230, _aimFar);
     // Захват цели: первый объект луча — корпус живого врага? Прицел зеленеет, внизу дистанция.
-    let locked = false;
+    let lockTank = null;
     if (hit) {
         let o = hit.object;
-        while (o && !locked) { locked = enemies.some(e => e.alive && e.hull === o); o = o.parent; }
+        while (o && !lockTank) { lockTank = enemies.find(e => e.alive && e.hull === o) || null; o = o.parent; }
     }
-    reticleEl.classList.toggle('lock', locked);
+    reticleLockTank = lockTank;
+    reticleEl.classList.toggle('lock', !!lockTank);
     const rng = hit ? Math.round(hit.distance) : 230;
     if (rng !== lastRange) {
         lastRange = rng;
@@ -129,7 +132,22 @@ function animate(now) {
     });
 
     for (let i = shells.length - 1; i >= 0; i--) {
-        const s = shells[i]; s.life -= dt; s.vel.y -= s.grav * dt; s.mesh.position.addScaledVector(s.vel, dt);
+        const s = shells[i]; s.life -= dt; s.vel.y -= s.grav * dt;
+        if (s.homing && s.homing.alive) { // самонаведение снаряда игрока: подруливание к точке упреждения
+            const tp = s.homing.pos, tv = s.homing.vel;
+            _h1.set(tp.x, tp.y + 0.9, tp.z);
+            const distT = _h1.distanceTo(s.mesh.position);
+            const flight = distT / s.speed;
+            _h2.copy(tp).addScaledVector(tv, flight); _h2.y += 0.9 + 0.5 * s.grav * flight * flight;
+            _h3.subVectors(_h2, s.mesh.position).normalize(); // куда хотим
+            _h4.copy(s.vel).normalize(); // куда летим
+            const ang = _h4.angleTo(_h3);
+            if (ang > 0.0001) {
+                _h4.lerp(_h3, Math.min(1, 10 * dt / ang)).normalize();
+                s.vel.copy(_h4).multiplyScalar(s.speed);
+            }
+        }
+        s.mesh.position.addScaledVector(s.vel, dt);
         s.trailT = (s.trailT || 0) - dt;
         if (s.trailT <= 0) {
             s.trailT = 0.016;
