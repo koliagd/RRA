@@ -3,32 +3,23 @@
   if (!window.THREE) return; // Canvas-сборка без Three.js: постобработки нет, шлейфы рисует CanvasRenderer
   const R = window.RRA, THREE = window.THREE;
 
-  // --- ПОСТОБРАБОТКА RRA (WebGL): motion blur со шлейфом копий кадра, БЕЗ bloom ---
-  // Сцена рендерится в текстуру с depth-текстурой, затем:
-  // 1) скоростной motion blur: перепроекция мировой точки по глубине предыдущей
-  //    VP-матрицей камеры, 16 тапов вдоль вектора скорости;
-  // 2) экранный шлейф: накапливающий буфер прошлых кадров (ping-pong) —
-  //    позади быстрого движения остаются несколько затухающих копий, как на фото;
-  // 3) финал: ACES, насыщенность, контраст, виньетка, гамма в sRGB.
+  // --- ПОСТОБРАБОТКА RRA (WebGL): скоростной motion blur камеры, БЕЗ bloom ---
+  // Сцена рендерится в текстуру с depth-текстурой; перепроекция мировой точки по глубине
+  // предыдущей VP-матрицей камеры даёт экранный вектор скорости каждого пикселя, 16 тапов
+  // вдоль него. Motion blur самого яблока — отдельно в js/actors.js: velocity-based
+  // подкадровый шлейф по истории поз яблока (на месте яблоко остаётся полностью чётким).
+  // Экранного накопления прошлых кадров здесь больше нет — оно фотомонтажно и для
+  // остановившегося яблока давало ложные копии при движении камеры.
+  // Финал: ACES, насыщенность, контраст, виньетка, гамма в sRGB.
   // Свечения (bloom) нет специально. Включается автоматически; ?fx=off — прямой рендер.
   const FS_VERT = `
     varying vec2 vUv;
     void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
   `;
-  const TRAIL_FRAG = `
-    uniform sampler2D tScene; uniform sampler2D tTrail; uniform float uReset; uniform float uKeep;
-    varying vec2 vUv;
-    void main(){
-      vec3 s = texture2D(tScene, vUv).rgb;
-      vec3 t = texture2D(tTrail, vUv).rgb;
-      vec3 c = uReset > 0.5 ? s : mix(s, t, uKeep);
-      gl_FragColor = vec4(c, 1.0);
-    }
-  `;
   const FINAL_FRAG = `
-    uniform sampler2D tScene; uniform sampler2D tTrail; uniform sampler2D tDepth;
+    uniform sampler2D tScene; uniform sampler2D tDepth;
     uniform mat4 uPrevVP; uniform mat4 uInvProj; uniform mat4 uInvView;
-    uniform vec2 uResolution; uniform float uHasPrev; uniform float uMotionStrength; uniform float uTrailStrength;
+    uniform vec2 uResolution; uniform float uHasPrev; uniform float uMotionStrength;
     uniform float uHDR; uniform float uExposure;
     varying vec2 vUv;
     vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
@@ -69,10 +60,6 @@
           }
         }
       }
-      if (motionAmt > 0.003) { // шлейф копий позади движения (экранный буфер прошлых кадров)
-        vec3 trail = texture2D(tTrail, vUv).rgb;
-        col = mix(col, trail, motionAmt * uTrailStrength);
-      }
       col = toDisplay(col);
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = mix(vec3(luma), col, 1.14);
@@ -100,15 +87,14 @@
       this.fsQuad.frustumCulled = false;
       this.fsScene.add(this.fsQuad);
       const fsMat = (uniforms, frag) => new THREE.ShaderMaterial({ uniforms, vertexShader: FS_VERT, fragmentShader: frag, depthTest: false, depthWrite: false });
-      this.trailMat = fsMat({ tScene: { value: null }, tTrail: { value: null }, uReset: { value: 1 }, uKeep: { value: 0.82 } }, TRAIL_FRAG);
       this.finalMat = fsMat({
-        tScene: { value: null }, tTrail: { value: null }, tDepth: { value: null },
+        tScene: { value: null }, tDepth: { value: null },
         uPrevVP: { value: this.prevVP }, uInvProj: { value: new THREE.Matrix4() }, uInvView: { value: new THREE.Matrix4() },
         uResolution: { value: new THREE.Vector2(1, 1) }, uHasPrev: { value: 0 },
-        uMotionStrength: { value: 1.0 }, uTrailStrength: { value: 0.55 },
+        uMotionStrength: { value: 1.0 },
         uHDR: { value: this.hdr ? 1 : 0 }, uExposure: { value: this.hdr ? 1.06 : 1.0 }
       }, FINAL_FRAG);
-      this.sceneRT = null; this.trailRTs = []; this.trailIdx = 0;
+      this.sceneRT = null;
     }
     makeRT(w, h, depth) {
       const o = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: this.rtType, depthBuffer: !!depth, stencilBuffer: false };
@@ -121,10 +107,7 @@
       this.w = w; this.h = h;
       const dispose = rt => { if (rt) { if (rt.depthTexture) rt.depthTexture.dispose(); rt.dispose(); } };
       dispose(this.sceneRT);
-      this.trailRTs.forEach(dispose);
       this.sceneRT = this.makeRT(w, h, true);
-      this.trailRTs = [this.makeRT(w, h, false), this.makeRT(w, h, false)];
-      this.trailIdx = 0;
       this.hasPrev = false;
       const U = this.finalMat.uniforms;
       U.tScene.value = this.sceneRT.texture; U.tDepth.value = this.sceneRT.depthTexture;
@@ -137,19 +120,10 @@
       const U = this.finalMat.uniforms;
       const cut = this.hasPrev && (camera.position.distanceTo(this.prevCamPos) > 8 || Math.abs(camera.fov - this.prevFov) > 3);
       const validPrev = this.hasPrev && !cut;
-      U.uHasPrev.value = validPrev ? 1 : 0; // телепорт камеры (старт/респавн/смена сцены) — кадр без блюра и со сбросом шлейфа
-      U.tTrail.value = this.trailRTs[this.trailIdx].texture;
+      U.uHasPrev.value = validPrev ? 1 : 0; // телепорт камеры (старт/респавн/смена сцены) — кадр без блюра
       U.uInvProj.value.copy(camera.projectionMatrixInverse);
       U.uInvView.value.copy(camera.matrixWorld); // ОБРАТНАЯ к view: view-space -> world (matrixWorldInverse тут даст зеркальный мусор)
       this.drawQuad(this.finalMat, null);
-      // Обновляем шлейф: mix(scene, старый шлейф, keep) — прошлые кадры затухают лесенкой копий
-      const read = this.trailRTs[this.trailIdx], write = this.trailRTs[1 - this.trailIdx];
-      const TU = this.trailMat.uniforms;
-      TU.tScene.value = this.sceneRT.texture;
-      TU.tTrail.value = read.texture;
-      TU.uReset.value = validPrev ? 0 : 1;
-      this.drawQuad(this.trailMat, write);
-      this.trailIdx = 1 - this.trailIdx;
       this.prevVP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       this.prevCamPos.copy(camera.position); this.prevFov = camera.fov;
       this.hasPrev = true;
