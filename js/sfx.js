@@ -116,7 +116,7 @@
     for (let i = 0; i < F; i++) { const t = i / F, idx = len - F + i; d[idx] = d[idx] * (1 - t) + d[i] * t; }
     return buf;
   }
-  function setFall(level, whistle) { // уровень падения 0..1; whistle=true — свал за стол: нарастающий свист вместо гула
+  function setFall(level) { // уровень падения 0..1: первый вариант генерации — один и тот же для всех падений
     const target = Math.max(0, Math.min(1, level || 0));
     if (!hasAudio || !unlocked) return;
     const c = ensureCtx();
@@ -138,29 +138,15 @@
         } else if (fallFileSrc) fallFileSrc._gain.gain.setTargetAtTime(0, c.currentTime, .07);
         return;
       }
-      if (!fallSrc) { // два генератора на одном шуме: A — прежний lowpass (обычное падение в игре); B — свист для свала за стол
+      if (!fallSrc) { // первый вариант генерации: шум -> lowpass, частота растёт со скоростью падения
         fallSrc = c.createBufferSource(); fallSrc.buffer = makeNoiseBuffer(c); fallSrc.loop = true;
         fallFilter = c.createBiquadFilter(); fallFilter.type = 'lowpass'; fallFilter.frequency.value = 500; fallFilter.Q.value = .7;
         fallGain = c.createGain(); fallGain.gain.value = 0;
         fallSrc.connect(fallFilter); fallFilter.connect(fallGain); fallGain.connect(master);
-        const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 700; bp.Q.value = 1.8;
-        fallHiss = c.createGain(); fallHiss.gain.value = 0;
-        fallSrc.connect(bp); bp.connect(fallHiss); fallHiss.connect(master);
-        fallSrc._bp = bp;
         fallSrc.start();
       }
-      const tt = c.currentTime;
-      if (whistle) { // за стол: частота свиста растёт с разгоном падения, ровного гула нет
-        fallGain.gain.setTargetAtTime(0, tt, .08);
-        fallHiss.gain.setTargetAtTime(target * .4, tt, .09);
-        fallSrc._bp.frequency.setTargetAtTime(500 + target * 2600, tt, .15);
-        fallSrc.playbackRate.setTargetAtTime(.8 + target * .7, tt, .15);
-      } else { // обычное падение в игре — прежний звук (lowpass)
-        fallGain.gain.setTargetAtTime(target * .5, tt, .09);
-        fallFilter.frequency.setTargetAtTime(400 + target * 1600, tt, .12);
-        if (fallHiss) fallHiss.gain.setTargetAtTime(0, tt, .08);
-        fallSrc.playbackRate.setTargetAtTime(1, tt, .2);
-      }
+      fallGain.gain.setTargetAtTime(target * .5, c.currentTime, .09);
+      fallFilter.frequency.setTargetAtTime(400 + target * 1600, c.currentTime, .12);
     } catch (e) { /* тихо */ }
   }
   if (typeof document !== 'undefined' && document.addEventListener) {

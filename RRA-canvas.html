@@ -1002,7 +1002,7 @@ textarea::placeholder{color:#6f8198}
     for (let i = 0; i < F; i++) { const t = i / F, idx = len - F + i; d[idx] = d[idx] * (1 - t) + d[i] * t; }
     return buf;
   }
-  function setFall(level, whistle) { // уровень падения 0..1; whistle=true — свал за стол: нарастающий свист вместо гула
+  function setFall(level) { // уровень падения 0..1: первый вариант генерации — один и тот же для всех падений
     const target = Math.max(0, Math.min(1, level || 0));
     if (!hasAudio || !unlocked) return;
     const c = ensureCtx();
@@ -1024,29 +1024,15 @@ textarea::placeholder{color:#6f8198}
         } else if (fallFileSrc) fallFileSrc._gain.gain.setTargetAtTime(0, c.currentTime, .07);
         return;
       }
-      if (!fallSrc) { // два генератора на одном шуме: A — прежний lowpass (обычное падение в игре); B — свист для свала за стол
+      if (!fallSrc) { // первый вариант генерации: шум -> lowpass, частота растёт со скоростью падения
         fallSrc = c.createBufferSource(); fallSrc.buffer = makeNoiseBuffer(c); fallSrc.loop = true;
         fallFilter = c.createBiquadFilter(); fallFilter.type = 'lowpass'; fallFilter.frequency.value = 500; fallFilter.Q.value = .7;
         fallGain = c.createGain(); fallGain.gain.value = 0;
         fallSrc.connect(fallFilter); fallFilter.connect(fallGain); fallGain.connect(master);
-        const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 700; bp.Q.value = 1.8;
-        fallHiss = c.createGain(); fallHiss.gain.value = 0;
-        fallSrc.connect(bp); bp.connect(fallHiss); fallHiss.connect(master);
-        fallSrc._bp = bp;
         fallSrc.start();
       }
-      const tt = c.currentTime;
-      if (whistle) { // за стол: частота свиста растёт с разгоном падения, ровного гула нет
-        fallGain.gain.setTargetAtTime(0, tt, .08);
-        fallHiss.gain.setTargetAtTime(target * .4, tt, .09);
-        fallSrc._bp.frequency.setTargetAtTime(500 + target * 2600, tt, .15);
-        fallSrc.playbackRate.setTargetAtTime(.8 + target * .7, tt, .15);
-      } else { // обычное падение в игре — прежний звук (lowpass)
-        fallGain.gain.setTargetAtTime(target * .5, tt, .09);
-        fallFilter.frequency.setTargetAtTime(400 + target * 1600, tt, .12);
-        if (fallHiss) fallHiss.gain.setTargetAtTime(0, tt, .08);
-        fallSrc.playbackRate.setTargetAtTime(1, tt, .2);
-      }
+      fallGain.gain.setTargetAtTime(target * .5, c.currentTime, .09);
+      fallFilter.frequency.setTargetAtTime(400 + target * 1600, c.currentTime, .12);
     } catch (e) { /* тихо */ }
   }
   if (typeof document !== 'undefined' && document.addEventListener) {
@@ -1130,7 +1116,7 @@ textarea::placeholder{color:#6f8198}
     const min=Math.min(w.obstacles.length?Math.min(...w.obstacles.map(o=>o.z)):0,w.wagons.length?Math.min(...w.wagons.map(v=>v.z-v.length*.5)):0,w.holes.length?Math.min(...w.holes.map(h=>h.z-h.length*.5)):0,w.diners.length?Math.min(...w.diners.map(d=>d.z)):0,-45);if(min>-235)R.obstacles.spawnSegment(min-16);
     if(net.active&&net.rival.alive){net.rival.prevX=r.root.position.x;r.root.position.x+=(net.rival.x-r.root.position.x)*(1-Math.exp(-13*dt));r.root.position.y+=(net.rival.y-r.root.position.y)*Math.min(1,dt*20);g.rollRig(r,r.root.position.x-net.rival.prevX,-step,r.root.position.y>C.APPLE_R+.1);r.shadow.position.set(r.root.position.x,Math.max(0,g.getSupportHeightAt(r.root.position.x,-.4))+.015,-.4);if(net.rival.sliding){r.squash.scale.set(1.34,.52,1.34);r.squash.position.y=(.52-1)*C.APPLE_R;}else{r.squash.scale.set(1,1,1);r.squash.position.y=0;}const now=performance.now();if(now-net.lastSync>50){net.lastSync=now;R.p2p.send({type:'state',x:+p.root.position.x.toFixed(2),y:+p.root.position.y.toFixed(2),sliding:s.sliding,score:Math.floor(s.dist)});}}
   }
-  function animate(now=performance.now()){requestAnimationFrame(animate);const dt=Math.max(0,Math.min((now-last)/1000,.05));last=now;elapsed+=dt;particles(dt);if(s.playing){if(s.crashing)crash(dt);else if(s.falling)fall(dt);else run(dt);}else{p.spin.rotation.y+=dt*1.1;const b=Math.sin(elapsed*3.5)*.025;p.squash.scale.set(1+b,1-b,1+b);p.squash.position.y=-b*C.APPLE_R;}R.actors.updateAppleTrail(dt,s.playing?s.speed:0,s.playing);const fovT=s.playing?60+Math.max(0,Math.min(1,(s.speed-20.5)/23.5))*10+(s.fovKick||0)*6:60;w.camera.fov=R.clamp(w.camera.fov+(fovT-w.camera.fov)*(1-Math.exp(-4*dt)),50,85);if(Math.abs(fovT-w.camera.fov)>.01)w.camera.updateProjectionMatrix();s.fovKick=(s.fovKick||0)*Math.exp(-2.2*dt);if(R.sfx){R.sfx.setRoll(s.playing&&s.grounded&&!s.crashing&&!s.falling?Math.max(0,Math.min(1,(s.speed-18)/26)):0);R.sfx.setFall(s.playing&&s.falling?(s.fallPhase==='fall'?Math.min(1,.3+s.fallT*1.1):Math.max(.3,.85-(s.fallEndT||0)*.9)):s.playing&&!s.grounded?Math.max(0,Math.min(1,(((s.crashing?-s.cVy:-s.velY)||0)-2)/30)):0, !!(s.playing&&s.falling));}w.renderer.render(w.scene,w.camera);}
+  function animate(now=performance.now()){requestAnimationFrame(animate);const dt=Math.max(0,Math.min((now-last)/1000,.05));last=now;elapsed+=dt;particles(dt);if(s.playing){if(s.crashing)crash(dt);else if(s.falling)fall(dt);else run(dt);}else{p.spin.rotation.y+=dt*1.1;const b=Math.sin(elapsed*3.5)*.025;p.squash.scale.set(1+b,1-b,1+b);p.squash.position.y=-b*C.APPLE_R;}R.actors.updateAppleTrail(dt,s.playing?s.speed:0,s.playing);const fovT=s.playing?60+Math.max(0,Math.min(1,(s.speed-20.5)/23.5))*10+(s.fovKick||0)*6:60;w.camera.fov=R.clamp(w.camera.fov+(fovT-w.camera.fov)*(1-Math.exp(-4*dt)),50,85);if(Math.abs(fovT-w.camera.fov)>.01)w.camera.updateProjectionMatrix();s.fovKick=(s.fovKick||0)*Math.exp(-2.2*dt);if(R.sfx){R.sfx.setRoll(s.playing&&s.grounded&&!s.crashing&&!s.falling?Math.max(0,Math.min(1,(s.speed-18)/26)):0);R.sfx.setFall(s.playing&&s.falling?(s.fallPhase==='fall'?Math.min(1,.3+s.fallT*1.1):Math.max(.3,.85-(s.fallEndT||0)*.9)):s.playing&&!s.grounded?Math.max(0,Math.min(1,(((s.crashing?-s.cVy:-s.velY)||0)-2)/30)):0);}w.renderer.render(w.scene,w.camera);}
   R.loop={animate};
 })();
 
