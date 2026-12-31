@@ -24,6 +24,13 @@ def build(output, canvas_only=False):
 
     html = re.sub(r'<link\b[^>]*href="([^"]+\.css)"[^>]*>', css, html)
     html = re.sub(r'<script\b[^>]*src="([^"]+\.js)"[^>]*></script>', js, html)
+    audio_dir = ROOT / 'audio'
+    if audio_dir.exists():
+        mime = {'.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4'}
+        for path in sorted(audio_dir.iterdir()):
+            if path.suffix.lower() in mime:
+                data = base64.b64encode(path.read_bytes()).decode('ascii')
+                html = html.replace(f'audio/{path.name}', f"data:{mime[path.suffix.lower()]};base64,{data}")
     for path in (ROOT / 'assets').glob('*.svg'):
         data = base64.b64encode(path.read_bytes()).decode('ascii')
         html = html.replace(f'assets/{path.name}', f'data:image/svg+xml;base64,{data}')

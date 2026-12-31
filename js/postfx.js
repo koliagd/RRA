@@ -19,7 +19,7 @@
   const FINAL_FRAG = `
     uniform sampler2D tScene; uniform sampler2D tDepth;
     uniform mat4 uPrevVP; uniform mat4 uInvProj; uniform mat4 uInvView;
-    uniform vec2 uResolution; uniform float uHasPrev; uniform float uMotionStrength;
+    uniform vec2 uResolution; uniform float uHasPrev; uniform float uMotionStrength; uniform float uCA;
     uniform float uHDR; uniform float uExposure;
     varying vec2 vUv;
     vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
@@ -28,7 +28,11 @@
       return pow(clamp(c, 0.0, 1.0), vec3(0.4545));
     }
     void main(){
-      vec3 cur = texture2D(tScene, vUv).rgb;
+      vec2 caOff = (vUv - 0.5) * uCA; // тонкая хроматическая аберрация к краям кадра
+      vec3 cur;
+      cur.r = texture2D(tScene, vUv + caOff).r;
+      cur.g = texture2D(tScene, vUv).g;
+      cur.b = texture2D(tScene, vUv - caOff).b;
       vec3 col = cur;
       float motionAmt = 0.0;
       if (uHasPrev > 0.5 && uMotionStrength > 0.003) {
@@ -91,7 +95,7 @@
         tScene: { value: null }, tDepth: { value: null },
         uPrevVP: { value: this.prevVP }, uInvProj: { value: new THREE.Matrix4() }, uInvView: { value: new THREE.Matrix4() },
         uResolution: { value: new THREE.Vector2(1, 1) }, uHasPrev: { value: 0 },
-        uMotionStrength: { value: 1.0 },
+        uMotionStrength: { value: 1.0 }, uCA: { value: 0.002 },
         uHDR: { value: this.hdr ? 1 : 0 }, uExposure: { value: this.hdr ? 0.60 : 1.0 } // 0.60: заметно темнее, без выбеленной картинки
       }, FINAL_FRAG);
       this.sceneRT = null;
@@ -120,7 +124,10 @@
       const U = this.finalMat.uniforms;
       const cut = this.hasPrev && (camera.position.distanceTo(this.prevCamPos) > 8 || Math.abs(camera.fov - this.prevFov) > 3);
       const validPrev = this.hasPrev && !cut;
-      U.uHasPrev.value = validPrev ? 1 : 0; // телепорт камеры (старт/респавн/смена сцены) — кадр без блюра
+      U.uHasPrev.value = validPrev ? 1 : 0;
+      const gst = R.game && R.game.state ? R.game.state : null;
+      const spdN = gst ? Math.max(0, Math.min(1, ((gst.speed || 20.5) - 20.5) / 23.5)) : 0;
+      U.uCA.value = 0.0012 + spdN * 0.003 + ((gst && gst.fovKick) || 0) * 0.004; // нежно: суммарно <= ~0.008 // телепорт камеры (старт/респавн/смена сцены) — кадр без блюра
       U.uInvProj.value.copy(camera.projectionMatrixInverse);
       U.uInvView.value.copy(camera.matrixWorld); // ОБРАТНАЯ к view: view-space -> world (matrixWorldInverse тут даст зеркальный мусор)
       this.drawQuad(this.finalMat, null);
