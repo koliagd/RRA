@@ -5,15 +5,29 @@ const ray = new THREE.Raycaster();
 // Пробиваемость со всех сторон: снаряд попадает по ориентированному боксу корпуса
 // (своему у каждого варианта), а не по сфере радиуса 1.75 вокруг центра —
 // нос/корма тяжёлого и борта лёгкого больше не живут отдельной физикой.
+const _sb = new THREE.Vector3(), _sp = new THREE.Vector3(), _sc = new THREE.Vector3();
 function shellHitsTank(s, t) {
     const p = s.mesh.position;
     const dy = p.y - t.pos.y;
-    if (dy < -1.0 || dy > 1.9) return false; // заметно выше башни или ниже корпуса — мимо
     const dx = p.x - t.pos.x, dz = p.z - t.pos.z;
     const c = Math.cos(t.yaw), sn = Math.sin(t.yaw);
     const lx = dx * c - dz * sn, lz = dx * sn + dz * c; // мировое смещение -> локальные оси танка
     const hh = t.hitHalf || { x: 1.4, z: 1.9 };
-    return Math.abs(lx) < hh.x + 0.25 && Math.abs(lz) < hh.z + 0.25;
+    const inBand = dy >= -1.0 && dy <= 1.9; // заметно выше башни или ниже корпуса — мимо корпуса
+    if (inBand && Math.abs(lx) < hh.x + 0.25 && Math.abs(lz) < hh.z + 0.25) return true; // корпус, башня, катки — всё внутри бокса
+    // Ствол: сегмент маска→дульный тормоз в мировых координатах (торчит за корпус
+    // в любую сторону башни) — попадание рядом с осью тоже пробивает танк.
+    if (t.barrelA && t.barrelB) {
+        _sb.subVectors(t.barrelB, t.barrelA);
+        _sp.subVectors(p, t.barrelA);
+        const len2 = _sb.lengthSq();
+        let tt = len2 > 0 ? _sp.dot(_sb) / len2 : 0;
+        tt = Math.max(0, Math.min(1, tt));
+        _sc.copy(t.barrelA).addScaledVector(_sb, tt);
+        const r = t.barrelHitR || 0.3;
+        if (_sc.distanceToSquared(p) < r * r) return true;
+    }
+    return false;
 }
 const reticleEl = document.getElementById('reticle');
 const rangeEl = document.getElementById('reticle-range');
