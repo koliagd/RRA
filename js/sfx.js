@@ -14,7 +14,8 @@
     collect: 'audio/collect.mp3',
     orb: 'audio/orb.mp3',
     crash: 'audio/crash.mp3',
-    roll: 'audio/roll.mp3'
+    roll: 'audio/roll.mp3',
+    fall: 'audio/fall.mp3' // необязательный файл пользователя; без него — генерируемый шум ветра
   };
   const hasAudio = typeof Audio !== 'undefined';
   const els = {}; // предзагруженные элементы (фолбэк и прогрев кэша)
@@ -23,7 +24,7 @@
   }
   let ctx = null, master = null, unlocked = false, rollEl = null, rollBroken = false;
   const buffers = {}; // name -> {buf, off}
-  let rollSrc = null, rollGain = null;
+  let rollSrc = null, rollGain = null, fallSrc = null, fallGain = null, fallFilter = null, fallFileSrc = null;
   function leadingSilence(buf) { // обрезка падинга в начале файла: звук стартует сразу
     const a = buf.getChannelData(0), b = buf.numberOfChannels > 1 ? buf.getChannelData(1) : a;
     const limit = Math.min(a.length, Math.floor(buf.sampleRate * .5));
@@ -108,6 +109,46 @@
       } else if (rollEl && !rollEl.paused) rollEl.pause();
     } catch (e) { rollBroken = true; }
   }
+  function makeNoiseBuffer(c) { // бесшовный шум ветра (2 с, кроссфейд хвоста в голову)
+    const len = Math.floor(c.sampleRate * 2), buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const F = Math.floor(c.sampleRate * .25);
+    for (let i = 0; i < F; i++) { const t = i / F, idx = len - F + i; d[idx] = d[idx] * (1 - t) + d[i] * t; }
+    return buf;
+  }
+  function setFall(level) { // уровень падения 0..1: громкость/яркость свиста воздуха по скорости снижения
+    const target = Math.max(0, Math.min(1, level || 0));
+    if (!hasAudio || !unlocked) return;
+    const c = ensureCtx();
+    if (!c) return;
+    try {
+      const rec = buffers.fall;
+      if (rec) { // файл пользователя в приоритете
+        if (fallSrc) { try { fallSrc.stop(); } catch (e) {} fallSrc = null; }
+        if (target > 0.02) {
+          if (!fallFileSrc) {
+            fallFileSrc = c.createBufferSource(); fallFileSrc.buffer = rec.buf; fallFileSrc.loop = true;
+            const g = c.createGain(); g.gain.value = 0;
+            fallFileSrc.connect(g); g.connect(master);
+            fallFileSrc._gain = g;
+            fallFileSrc.start();
+          }
+          fallFileSrc._gain.gain.setTargetAtTime(target * .55, c.currentTime, .09);
+          fallFileSrc.playbackRate.setTargetAtTime(.8 + target * .5, c.currentTime, .12);
+        } else if (fallFileSrc) fallFileSrc._gain.gain.setTargetAtTime(0, c.currentTime, .07);
+        return;
+      }
+      if (!fallSrc) { // генерируемый ветер: шум -> lowpass, частота растёт со скоростью падения
+        fallSrc = c.createBufferSource(); fallSrc.buffer = makeNoiseBuffer(c); fallSrc.loop = true;
+        fallFilter = c.createBiquadFilter(); fallFilter.type = 'lowpass'; fallFilter.frequency.value = 500; fallFilter.Q.value = .7;
+        fallGain = c.createGain(); fallGain.gain.value = 0;
+        fallSrc.connect(fallFilter); fallFilter.connect(fallGain); fallGain.connect(master);
+        fallSrc.start();
+      }
+      fallGain.gain.setTargetAtTime(target * .5, c.currentTime, .09);
+      fallFilter.frequency.setTargetAtTime(400 + target * 1600, c.currentTime, .12);
+    } catch (e) { /* тихо */ }
+  }
   if (typeof document !== 'undefined' && document.addEventListener) {
     document.addEventListener('pointerdown', e => {
       if (e.target && e.target.closest && e.target.closest('button')) play('click', .7);
@@ -120,7 +161,7 @@
     });
   }
   R.sfx = {
-    play, setRoll, files: FILES,
+    play, setRoll, setFall, files: FILES,
     click: () => play('click', .7),
     jump: () => play('jump', .8),
     whoosh: () => play(Math.random() < .5 ? 'whoosh' : 'swoosh', .5), // два файла пользователя — случайный вариант
