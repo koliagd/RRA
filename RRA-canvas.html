@@ -705,14 +705,14 @@ textarea::placeholder{color:#6f8198}
   const rival=createApple('#2ed573','#feca57',true);rival.root.visible=rival.shadow.visible=false;scene.add(rival.root);
   // --- Motion blur яблока: velocity-based, подкадровая аккумуляция (sub-frame trail) ---
   // Копим позы яблока (позиция + вращение + squash) каждый кадр (на частоте экрана) за shutter-окно
-  // и рисуем 15 полупрозрачных копий на лаггах 12..180 мс позади текущей позы. Копии умеренно
+  // и рисуем 25 плотных полупрозрачных копий на лаггах 8..200 мс позади текущей позы — с плавным экспоненциальным затуханием и сглаживанием силы/непрозрачности во времени (без рывков на старте и остановке). Копии умеренно
   // растянуты вдоль скорости, а края у них мягкие (fresnel-затухание альфы на силуэте) — очертаний
   // отдельных клонов не видно, масса смазанная: при высокой скорости
   // копии вытягивают яблоко в шлейф вдоль траектории (как на фото), при остановке скорость
   // по окну 80 мс ~ 0 -> все копии прозрачны, яблоко полностью чёткое.
-  const TRAIL_N=15,TRAIL_STEP=.012,TRAIL_WINDOW=.24; // лагги копий по времени; сэмплы — каждый кадр экрана
+  const TRAIL_N=25,TRAIL_STEP=.008,TRAIL_WINDOW=.26; // лагги копий по времени; сэмплы — каждый кадр экрана
   const trailSamples=[],trailGhosts=[];
-  let trailTime=0,trailSpeed=0;
+  let trailTime=0,trailSpeed=0,trailSpeedSm=0;
   const trailTmpQ=R.useThree?new R.Quaternion():null;
   const trailTmpM=R.useThree?new window.THREE.Matrix4():null;
   const trailSS=(a,b,x)=>{const t=R.clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
@@ -730,7 +730,7 @@ textarea::placeholder{color:#6f8198}
       if(bm0&&bm0.isMesh)bodyMats.push(bm0.material);
       if(lm0&&lm0.isMesh)leafMats.push(lm0.material);
       scene.add(root);
-      trailGhosts.push({root,squash,spin,mats,bodyMats,leafMats,lag:TRAIL_STEP*(i+1)});
+      trailGhosts.push({root,squash,spin,mats,bodyMats,leafMats,lag:TRAIL_STEP*(i+1),op:0});
     }
   }
   function trailSampleAt(t){
@@ -741,7 +741,7 @@ textarea::placeholder{color:#6f8198}
     for(let i=1;i<n;i++){const b=trailSamples[i];if(t<=b.t){const a=trailSamples[i-1];return{a,b,f:(t-a.t)/Math.max(1e-4,b.t-a.t)};}}
     return{a:last,b:last,f:0};
   }
-  function clearAppleTrail(){trailSamples.length=0;trailSpeed=0;for(const g of trailGhosts)g.root.visible=false;}
+  function clearAppleTrail(){trailSamples.length=0;trailSpeed=0;trailSpeedSm=0;for(const g of trailGhosts){g.root.visible=false;g.op=0;}}
   function updateAppleTrail(dt,forwardSpeed=0,active=true){
     if(!R.useThree)return;
     if(!active){if(trailSamples.length||trailGhosts.some(g=>g.root.visible))clearAppleTrail();return;}
@@ -754,15 +754,18 @@ textarea::placeholder{color:#6f8198}
     let sp=0;
     if(bp&&trailTime-bp.b.t>.02)sp=pos.distanceTo(bp.b.pos)/(trailTime-bp.b.t);
     trailSpeed=sp+forwardSpeed*.05; // поступательное качение добавляет лёгкую ротационную дымку
-    const factor=trailSS(1.4,6,trailSpeed)*(player.root.visible?1:0);
+    trailSpeedSm+=(trailSpeed-trailSpeedSm)*(1-Math.exp(-dt*9)); // сглаживание скорости: сила смаза без рывков
+    const factor=trailSS(1.4,6,trailSpeedSm)*(player.root.visible?1:0);
     const bm=player.body.material,lm=player.leafMesh.material;
     for(let i=0;i<trailGhosts.length;i++){
       const g=trailGhosts[i];
       if(g.bodyMats.length&&g.bodyMats[0].map!==bm.map)g.bodyMats.forEach(m=>{m.map=bm.map;if(m.color&&bm.color&&m.color.copy)m.color.copy(bm.color);m.needsUpdate=true;});
       if(g.leafMats.length&&lm.color&&g.leafMats[0].color&&g.leafMats[0].color.copy&&!g.leafMats[0].color.equals(lm.color))g.leafMats.forEach(m=>m.color.copy(lm.color));
       const s=trailSampleAt(trailTime-g.lag);
-      const op=.32*Math.pow(1-i/(TRAIL_N+.5),1.2)*factor;
-      if(!s||op<.004){g.root.visible=false;continue;}
+      const target=s? .20*Math.exp(-i*.16)*factor : 0;
+      g.op+=(target-g.op)*(1-Math.exp(-dt*18)); // плавный вход/выход каждой копии
+      if(!s||g.op<.004){g.root.visible=false;continue;}
+      const op=g.op;
       const{a,b,f}=s;
       g.root.position.copy(a.pos).lerp(b.pos,f);
       { // растяжение копии вдоль вектора скорости (stretch-матрица I+(k-1)dd^T): смаз, а не клон
