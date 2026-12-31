@@ -42,9 +42,10 @@
         const off=new URLSearchParams(window.location.search).get('fx')==='off';
         if(off||!R.PostFX)throw new Error('postfx off');
         this.fx=new R.PostFX(this.renderer);
-        if(!this.fx.hdr)throw new Error('no HDR render targets');
-        this.renderer.toneMapping=THREE.NoToneMapping; // ACES теперь в финальном шейдере
-        this.renderer.outputEncoding=THREE.LinearEncoding;
+        if(this.fx.hdr){ // HDR: линейные значения в RT, ACES — в финальном шейдере
+          this.renderer.toneMapping=THREE.NoToneMapping;
+          this.renderer.outputEncoding=THREE.LinearEncoding;
+        } // LDR (нет HalfFloat): рендерер остаётся на ACESFilmic+sRGB, материалы тонемапят сами — постобработка РАБОТАЕТ, а не выключается
       }catch(e){
         this.fx=null;
         this.renderer.toneMapping=THREE.ACESFilmicToneMapping;

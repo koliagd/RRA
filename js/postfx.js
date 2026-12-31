@@ -15,11 +15,11 @@
     void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
   `;
   const BRIGHT_FRAG = `
-    uniform sampler2D tInput; varying vec2 vUv;
+    uniform sampler2D tInput; uniform float uThr0; uniform float uThr1; varying vec2 vUv;
     void main(){
       vec3 c = texture2D(tInput, vUv).rgb;
       float l = max(c.r, max(c.g, c.b));
-      float t = smoothstep(1.1, 2.0, l); // HDR: блумим только значения выше 1.0 (блики, emissive), кухня сама по себе ниже
+      float t = smoothstep(uThr0, uThr1, l); // HDR: 1.1-2.0 (только >1 блики) / LDR: 0.82-1.0
       gl_FragColor = vec4(c * t, 1.0);
     }
   `;
@@ -43,8 +43,13 @@
     uniform sampler2D tBloom0; uniform sampler2D tBloom1; uniform sampler2D tBloom2;
     uniform mat4 uPrevVP; uniform mat4 uInvProj; uniform mat4 uInvView;
     uniform vec2 uResolution; uniform float uHasPrev; uniform float uMotionStrength; uniform float uBloomStrength;
+    uniform float uHDR; uniform float uExposure;
     varying vec2 vUv;
     vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+    vec3 toDisplay(vec3 c){
+      if (uHDR > 0.5) c = aces(c * uExposure); else c = c * uExposure; // LDR: ACES уже в материалах рендерера
+      return pow(clamp(c, 0.0, 1.0), vec3(0.4545));
+    }
     void main(){
       vec3 cur = texture2D(tScene, vUv).rgb;
       vec3 col = cur;
@@ -81,10 +86,9 @@
                  + texture2D(tBloom1, vUv).rgb * 0.7
                  + texture2D(tBloom2, vUv).rgb * 0.45;
       col += bloom * uBloomStrength;
-      col = aces(col * 1.06); // HDR-значения >1 теперь доходят до ACES и сворачиваются мягко, а не клипятся
+      col = toDisplay(col);
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = mix(vec3(luma), col, 1.14);
-      col = pow(clamp(col, 0.0, 1.0), vec3(0.4545));
       col = mix(col, smoothstep(vec3(0.0), vec3(1.0), col), 0.18); // контраст обратно: гамма поднимает тени в молоко
       float d = length(vUv - 0.5);
       col *= 1.0 - 0.24 * smoothstep(0.5, 0.98, d);
@@ -95,8 +99,8 @@
   class PostFX {
     constructor(renderer) {
       this.renderer = renderer; this.w = 0; this.h = 0; this.hasPrev = false;
-      // HDR-текстуры обязательны: светлая кухня уходит выше 1.0, и в обычной текстуре
-      // эти места обрезаются в белый ДО tonemapping — картинка выгорает. Нет HDR — нет постобработки.
+      // Два режима пайплайна: HDR (HalfFloat RT, ACES в финале) и LDR (UnsignedByte RT,
+      // ACES в материалах рендерера). Без HalfFloat постобработка НЕ выключается, а идёт через LDR.
       const gl = renderer.getContext();
       const webgl2 = !!(renderer.capabilities && renderer.capabilities.isWebGL2);
       this.hdr = !!(webgl2 && gl && (gl.getExtension('EXT_color_buffer_half_float') || gl.getExtension('EXT_color_buffer_float')));
@@ -109,7 +113,7 @@
       this.fsQuad.frustumCulled = false;
       this.fsScene.add(this.fsQuad);
       const fsMat = (uniforms, frag) => new THREE.ShaderMaterial({ uniforms, vertexShader: FS_VERT, fragmentShader: frag, depthTest: false, depthWrite: false });
-      this.brightMat = fsMat({ tInput: { value: null } }, BRIGHT_FRAG);
+      this.brightMat = fsMat({ tInput: { value: null }, uThr0: { value: this.hdr ? 1.1 : 0.82 }, uThr1: { value: this.hdr ? 2.0 : 1.0 } }, BRIGHT_FRAG);
       this.blurMat = fsMat({ tInput: { value: null }, uDir: { value: new THREE.Vector2(1, 0) } }, BLUR_FRAG);
       this.copyMat = fsMat({ tInput: { value: null } }, COPY_FRAG);
       this.finalMat = fsMat({
@@ -117,7 +121,8 @@
         tBloom0: { value: null }, tBloom1: { value: null }, tBloom2: { value: null },
         uPrevVP: { value: this.prevVP }, uInvProj: { value: new THREE.Matrix4() }, uInvView: { value: new THREE.Matrix4() },
         uResolution: { value: new THREE.Vector2(1, 1) }, uHasPrev: { value: 0 },
-        uMotionStrength: { value: 1.0 }, uBloomStrength: { value: 0.55 }
+        uMotionStrength: { value: 1.0 }, uBloomStrength: { value: this.hdr ? 0.55 : 0.4 },
+        uHDR: { value: this.hdr ? 1 : 0 }, uExposure: { value: this.hdr ? 1.06 : 1.0 }
       }, FINAL_FRAG);
       this.levels = []; this.sceneRT = null; this.prevRT = null;
     }
