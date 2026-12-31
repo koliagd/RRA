@@ -1,8 +1,10 @@
 (() => {
   'use strict';
   const R = window.RRA;
-  // Звук — реальные файлы пользователя в audio/ (список, длительности, где брать: audio/README.md).
+  // Звук — реальные файлы пользователя в audio/ (список и требования: audio/README.md).
   // Файлов может не быть — тогда просто тихо: никаких синтезированных «бипов» браузера.
+  // Однократные звуки играют из декодированных WebAudio-буферов (старт мгновенный,
+  // с обрезкой тишины в начале файла) с фолбэком на предзагруженные <audio>.
   const FILES = {
     click: 'audio/click.wav', // пользовательский файл в wav — так и играем
     jump: 'audio/jump.mp3',
@@ -15,41 +17,106 @@
     roll: 'audio/roll.mp3'
   };
   const hasAudio = typeof Audio !== 'undefined';
-  let unlocked = false, rollEl = null, rollBroken = false;
-  const unlock = () => { unlocked = true; };
+  const els = {}; // предзагруженные элементы (фолбэк и прогрев кэша)
+  if (hasAudio) for (const name in FILES) {
+    try { const a = new Audio(FILES[name]); a.preload = 'auto'; a.load(); els[name] = a; } catch (e) { /* тихо */ }
+  }
+  let ctx = null, master = null, unlocked = false, rollEl = null, rollBroken = false;
+  const buffers = {}; // name -> {buf, off}
+  let rollSrc = null, rollGain = null;
+  function leadingSilence(buf) { // обрезка падинга в начале файла: звук стартует сразу
+    const a = buf.getChannelData(0), b = buf.numberOfChannels > 1 ? buf.getChannelData(1) : a;
+    const limit = Math.min(a.length, Math.floor(buf.sampleRate * .5));
+    for (let i = 0; i < limit; i++) if (Math.abs(a[i]) > .02 || Math.abs(b[i]) > .02) return i / buf.sampleRate;
+    return 0;
+  }
+  function loadBuffers() {
+    if (!ctx || typeof fetch === 'undefined') return;
+    for (const name in FILES) {
+      fetch(FILES[name]).then(r => r.arrayBuffer()).then(ab => ctx.decodeAudioData(ab))
+        .then(buf => { buffers[name] = { buf, off: name === 'roll' ? 0 : leadingSilence(buf) }; })
+        .catch(() => { /* нет файла — фолбэк на <audio> тоже промолчит */ });
+    }
+  }
+  function ensureCtx() {
+    if (ctx) return ctx;
+    const AC = typeof window !== 'undefined' ? (window.AudioContext || window.webkitAudioContext) : null;
+    if (!AC) return null;
+    try {
+      ctx = new AC();
+      master = ctx.createGain(); master.gain.value = .9; master.connect(ctx.destination);
+      loadBuffers();
+    } catch (e) { ctx = null; }
+    return ctx;
+  }
+  function unlock() {
+    unlocked = true;
+    const c = ensureCtx();
+    if (c && c.state === 'suspended') c.resume().catch(() => {});
+  }
   if (typeof window !== 'undefined' && window.addEventListener) {
     window.addEventListener('pointerdown', unlock, { passive: true });
     window.addEventListener('keydown', unlock);
   }
   function play(name, vol = 1, rate = 1) {
     if (!hasAudio || !unlocked || !FILES[name]) return;
-    try {
-      const a = new Audio(FILES[name]);
-      a.volume = Math.max(0, Math.min(1, vol));
-      a.playbackRate = rate;
+    const c = ensureCtx(), rec = c && buffers[name];
+    if (c && rec) { // мгновенный старт из буфера
+      try {
+        const src = c.createBufferSource();
+        src.buffer = rec.buf; src.playbackRate.value = rate;
+        const g = c.createGain(); g.gain.value = Math.max(0, Math.min(1, vol));
+        src.connect(g); g.connect(master);
+        src.start(0, rec.off || 0);
+      } catch (e) { /* тихо */ }
+      return;
+    }
+    try { // фолбэк: предзагруженный элемент
+      const a = els[name];
+      if (!a) return;
+      a.currentTime = 0; a.volume = Math.max(0, Math.min(1, vol)); a.playbackRate = rate;
       const p = a.play();
       if (p && p.catch) p.catch(() => {});
-    } catch (e) { /* нет файла — молчим */ }
+    } catch (e) { /* тихо */ }
   }
-  function setRoll(level) { // level 0..1: громкость/питч качения по скорости; 0 — выключить
+  function setRoll(level) { // level 0..1: громкость/питч качения; 0 — выключить (вызывает loop только когда яблоко реально катится)
     const target = Math.max(0, Math.min(1, level || 0));
-    if (!hasAudio || !unlocked || rollBroken) return;
+    if (!hasAudio || !unlocked) return;
+    const c = ensureCtx(), rec = c && buffers.roll;
+    if (c && rec) {
+      try {
+        if (target > 0.02) {
+          if (!rollSrc) {
+            rollSrc = c.createBufferSource(); rollSrc.buffer = rec.buf; rollSrc.loop = true;
+            rollGain = c.createGain(); rollGain.gain.value = 0;
+            rollSrc.connect(rollGain); rollGain.connect(master);
+            rollSrc.start();
+          }
+          rollGain.gain.setTargetAtTime(target * .45, c.currentTime, .08);
+          rollSrc.playbackRate.setTargetAtTime(.7 + target * .7, c.currentTime, .1);
+        } else if (rollGain) rollGain.gain.setTargetAtTime(0, c.currentTime, .06);
+      } catch (e) { /* тихо */ }
+      return;
+    }
+    if (rollBroken) return;
     try {
       if (target > 0.02) {
-        if (!rollEl) {
-          rollEl = new Audio(FILES.roll);
-          rollEl.loop = true;
-          rollEl.addEventListener('error', () => { rollBroken = true; }, { once: true });
-        }
+        if (!rollEl) { rollEl = els.roll || new Audio(FILES.roll); rollEl.loop = true; rollEl.addEventListener('error', () => { rollBroken = true; }, { once: true }); }
         if (rollEl.paused) { const p = rollEl.play(); if (p && p.catch) p.catch(() => { rollBroken = true; }); }
-        rollEl.volume = target * 0.45;
-        rollEl.playbackRate = 0.7 + target * 0.7;
+        rollEl.volume = target * .45;
+        rollEl.playbackRate = .7 + target * .7;
       } else if (rollEl && !rollEl.paused) rollEl.pause();
     } catch (e) { rollBroken = true; }
   }
   if (typeof document !== 'undefined' && document.addEventListener) {
     document.addEventListener('pointerdown', e => {
       if (e.target && e.target.closest && e.target.closest('button')) play('click', .7);
+    });
+    document.addEventListener('visibilitychange', () => { // вкладку свернули — качение не должно играть «на фоне»
+      if (document.hidden) {
+        if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {});
+        if (rollEl && !rollEl.paused) rollEl.pause();
+      } else if (ctx && ctx.state === 'suspended' && unlocked) ctx.resume().catch(() => {});
     });
   }
   R.sfx = {
