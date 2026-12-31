@@ -519,7 +519,7 @@ textarea::placeholder{color:#6f8198}
   const FINAL_FRAG = `
     uniform sampler2D tScene; uniform sampler2D tDepth;
     uniform mat4 uPrevVP; uniform mat4 uInvProj; uniform mat4 uInvView;
-    uniform vec2 uResolution; uniform float uHasPrev; uniform float uMotionStrength;
+    uniform vec2 uResolution; uniform float uHasPrev; uniform float uMotionStrength; uniform float uCA;
     uniform float uHDR; uniform float uExposure;
     varying vec2 vUv;
     vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
@@ -528,7 +528,11 @@ textarea::placeholder{color:#6f8198}
       return pow(clamp(c, 0.0, 1.0), vec3(0.4545));
     }
     void main(){
-      vec3 cur = texture2D(tScene, vUv).rgb;
+      vec2 caOff = (vUv - 0.5) * uCA; // тонкая хроматическая аберрация к краям кадра
+      vec3 cur;
+      cur.r = texture2D(tScene, vUv + caOff).r;
+      cur.g = texture2D(tScene, vUv).g;
+      cur.b = texture2D(tScene, vUv - caOff).b;
       vec3 col = cur;
       float motionAmt = 0.0;
       if (uHasPrev > 0.5 && uMotionStrength > 0.003) {
@@ -591,7 +595,7 @@ textarea::placeholder{color:#6f8198}
         tScene: { value: null }, tDepth: { value: null },
         uPrevVP: { value: this.prevVP }, uInvProj: { value: new THREE.Matrix4() }, uInvView: { value: new THREE.Matrix4() },
         uResolution: { value: new THREE.Vector2(1, 1) }, uHasPrev: { value: 0 },
-        uMotionStrength: { value: 1.0 },
+        uMotionStrength: { value: 1.0 }, uCA: { value: 0.002 },
         uHDR: { value: this.hdr ? 1 : 0 }, uExposure: { value: this.hdr ? 0.60 : 1.0 } // 0.60: заметно темнее, без выбеленной картинки
       }, FINAL_FRAG);
       this.sceneRT = null;
@@ -620,7 +624,10 @@ textarea::placeholder{color:#6f8198}
       const U = this.finalMat.uniforms;
       const cut = this.hasPrev && (camera.position.distanceTo(this.prevCamPos) > 8 || Math.abs(camera.fov - this.prevFov) > 3);
       const validPrev = this.hasPrev && !cut;
-      U.uHasPrev.value = validPrev ? 1 : 0; // телепорт камеры (старт/респавн/смена сцены) — кадр без блюра
+      U.uHasPrev.value = validPrev ? 1 : 0;
+      const gst = R.game && R.game.state ? R.game.state : null;
+      const spdN = gst ? Math.max(0, Math.min(1, ((gst.speed || 20.5) - 20.5) / 23.5)) : 0;
+      U.uCA.value = 0.0012 + spdN * 0.003 + ((gst && gst.fovKick) || 0) * 0.004; // нежно: суммарно <= ~0.008 // телепорт камеры (старт/респавн/смена сцены) — кадр без блюра
       U.uInvProj.value.copy(camera.projectionMatrixInverse);
       U.uInvView.value.copy(camera.matrixWorld); // ОБРАТНАЯ к view: view-space -> world (matrixWorldInverse тут даст зеркальный мусор)
       this.drawQuad(this.finalMat, null);
@@ -879,6 +886,73 @@ textarea::placeholder{color:#6f8198}
   <script>
 (() => {
   'use strict';
+  const R = window.RRA;
+  // Звук — реальные файлы пользователя в audio/ (список, длительности, где брать: audio/README.md).
+  // Файлов может не быть — тогда просто тихо: никаких синтезированных «бипов» браузера.
+  const FILES = {
+    click: 'audio/click.mp3',
+    jump: 'audio/jump.mp3',
+    whoosh: 'audio/whoosh.mp3',
+    land: 'audio/land.mp3',
+    collect: 'audio/collect.mp3',
+    orb: 'audio/orb.mp3',
+    crash: 'audio/crash.mp3',
+    roll: 'audio/roll.mp3'
+  };
+  const hasAudio = typeof Audio !== 'undefined';
+  let unlocked = false, rollEl = null, rollBroken = false;
+  const unlock = () => { unlocked = true; };
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock);
+  }
+  function play(name, vol = 1, rate = 1) {
+    if (!hasAudio || !unlocked || !FILES[name]) return;
+    try {
+      const a = new Audio(FILES[name]);
+      a.volume = Math.max(0, Math.min(1, vol));
+      a.playbackRate = rate;
+      const p = a.play();
+      if (p && p.catch) p.catch(() => {});
+    } catch (e) { /* нет файла — молчим */ }
+  }
+  function setRoll(level) { // level 0..1: громкость/питч качения по скорости; 0 — выключить
+    const target = Math.max(0, Math.min(1, level || 0));
+    if (!hasAudio || !unlocked || rollBroken) return;
+    try {
+      if (target > 0.02) {
+        if (!rollEl) {
+          rollEl = new Audio(FILES.roll);
+          rollEl.loop = true;
+          rollEl.addEventListener('error', () => { rollBroken = true; }, { once: true });
+        }
+        if (rollEl.paused) { const p = rollEl.play(); if (p && p.catch) p.catch(() => { rollBroken = true; }); }
+        rollEl.volume = target * 0.45;
+        rollEl.playbackRate = 0.7 + target * 0.7;
+      } else if (rollEl && !rollEl.paused) rollEl.pause();
+    } catch (e) { rollBroken = true; }
+  }
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('pointerdown', e => {
+      if (e.target && e.target.closest && e.target.closest('button')) play('click', .7);
+    });
+  }
+  R.sfx = {
+    play, setRoll, files: FILES,
+    click: () => play('click', .7),
+    jump: () => play('jump', .8),
+    whoosh: () => play('whoosh', .5),
+    land: imp => play('land', Math.min(1, .3 + (imp || 0) * .04)),
+    collect: () => play('collect', .9),
+    orb: () => play('orb', .9),
+    crash: () => play('crash', 1)
+  };
+})();
+
+</script>
+  <script>
+(() => {
+  'use strict';
   const R=window.RRA,$=R.$,C=R.constants,w=R.world,p=R.actors.player,r=R.actors.rival,e=R.effects,net=R.network;
   const s={playing:false,lanePos:2,prevX:0,laneT:1,laneStartPos:2,laneEndPos:2,laneArc:0,appleY:C.APPLE_R,velY:0,grounded:true,groundH:0,sliding:false,slideT:0,fastFall:false,grazeWobble:0,camShake:0,cameraLift:0,cameraLiftT:0,coins:0,windTimer:7.5,windState:'idle',windDir:0,windPhaseT:0,falling:false,fallMode:'edge',fallSide:0,fallStartX:0,fallStartY:0,fallStartZ:0,fallTargetZ:.3,fallT:0,fallPhase:'fall',fallEndT:0,fallReturning:false,fallReturnT:0,fallReturnX:0,fallReturnY:0,fallReturnZ:0,fallLid:0,fallCatchY:-2,fallRimY:-1,fallIdx:0,crashing:false,crashT:0,cVx:0,cVz:0,cVy:0,cSx:0,cSy:0,cSz:0,cObs:null,cObsKick:0,cVar:e.CRASH_VARIANTS[0],cIdx:0,cDir:1,scX:1,scY:1,scZ:1,tScX:1,tScY:1,tScZ:1,jumpQ:false,jumpAnt:0,jumpBoost:0,tiltZ:0,flipSpd:0,speed:20.5,dist:0,nextZ:-48};
   const cCamPos=new R.Vec3(),cCamLook=new R.Vec3(),rAxis=new R.Vec3(),dQuat=new R.Quaternion(),tipVec=new R.Vec3();
@@ -898,11 +972,11 @@ textarea::placeholder{color:#6f8198}
   }
   function gameOver(reason){if(!s.playing)return;s.playing=false;R.hideBanner();$('wind-hud').hidden=true;document.body.classList.remove('is-playing');const score=Math.floor(s.dist);$('final-score').textContent=score;let badge='Врезался!';if(reason==='fall'){$('go-title').textContent=e.fallState.sc.title;$('go-desc').textContent=e.fallState.sc.desc;badge=e.fallState.sc.badge;}else if(reason==='fork'){$('go-title').textContent='🍴 Попал под вилку!';$('go-desc').textContent='Обедающий человек промахнулся вилкой мимо огромной тарелки прямо в яблоко!';badge='На вилке!';}else if(reason==='plate'){$('go-title').textContent='🍽️ Врезался в тарелку!';$('go-desc').textContent='Огромную тарелку с едой и обедающего человека невозможно перепрыгнуть!';badge='В тарелке!';}else{$('go-title').textContent=s.cVar.title;$('go-desc').textContent=s.cVar.desc;}const summary=$('final-p2p-summary');if(net.active){R.p2p.send({type:'crash',score,reason,badge});summary.hidden=false;const rivalScore=Math.floor(net.rival.score);summary.textContent=!net.rival.alive?(score>rivalScore?`🏆 Победа! (${rivalScore} м)`:score===rivalScore?`Ничья! (${rivalScore} м)`:`Соперник дальше (${rivalScore} м)`):`Соперник бежит (${rivalScore} м)`;}else summary.hidden=true;$('gameover-overlay').hidden=false;}
   function toMenu(){s.playing=false;document.body.classList.remove('is-playing');$('gameover-overlay').hidden=true;$('hud').hidden=true;$('menu-overlay').hidden=false;R.hideBanner();e.fallGroup.visible=false;e.dizzyGroup.visible=false;w.clear();resetRig(p);r.root.visible=r.shadow.visible=false;w.camera.position.copy(w.basePos);w.curLook.copy(w.baseLook);w.camera.lookAt(w.curLook);}
-  function startFall(side,mode='edge',hole=null){if(s.falling||s.crashing)return;Object.assign(s,{falling:true,fallMode:mode,fallSide:side,fallStartX:p.root.position.x,fallStartY:p.root.position.y,fallStartZ:p.root.position.z,fallT:0,fallPhase:'fall',fallEndT:0,fallReturning:false,fallLid:0,grounded:false,jumpQ:false,sliding:false,fastFall:false});$('wind-hud').hidden=true;s.fallIdx=(s.fallIdx+1+Math.floor(Math.random()*(e.FALL_SCENARIOS.length-1)))%e.FALL_SCENARIOS.length;e.fallState.sc=e.FALL_SCENARIOS[s.fallIdx];R.showBanner((mode==='hole'?'🕳️ В дырку! ':'')+e.fallState.sc.title,false,0);if(mode==='hole'&&hole){const x=hole.mesh.position.x,z=R.clamp(hole.z,-1.4,1.4),y=-7.9;s.fallTargetZ=z;e.fallGroup.position.set(x,y,z);e.fallGroup.rotation.y=0;e.fallGroup.visible=true;const prop=e.buildFallProp(e.fallState.sc.id,1,Math.max(.46,Math.min(.85,Math.min(hole.width,hole.length)*.25)));s.fallCatchY=y+prop.catchY;s.fallRimY=y+prop.rimY;}else{const x=side*6.35,y=-6.2;s.fallTargetZ=.3;e.fallGroup.position.set(x,y,.3);e.fallGroup.rotation.y=-side*.32;e.fallGroup.visible=true;const prop=e.buildFallProp(e.fallState.sc.id,side,1.25);s.fallCatchY=y+prop.catchY;s.fallRimY=y+prop.rimY;}p.shadow.visible=false;}
+  function startFall(side,mode='edge',hole=null){if(s.falling||s.crashing)return;if(R.sfx)R.sfx.crash();Object.assign(s,{falling:true,fallMode:mode,fallSide:side,fallStartX:p.root.position.x,fallStartY:p.root.position.y,fallStartZ:p.root.position.z,fallT:0,fallPhase:'fall',fallEndT:0,fallReturning:false,fallLid:0,grounded:false,jumpQ:false,sliding:false,fastFall:false});$('wind-hud').hidden=true;s.fallIdx=(s.fallIdx+1+Math.floor(Math.random()*(e.FALL_SCENARIOS.length-1)))%e.FALL_SCENARIOS.length;e.fallState.sc=e.FALL_SCENARIOS[s.fallIdx];R.showBanner((mode==='hole'?'🕳️ В дырку! ':'')+e.fallState.sc.title,false,0);if(mode==='hole'&&hole){const x=hole.mesh.position.x,z=R.clamp(hole.z,-1.4,1.4),y=-7.9;s.fallTargetZ=z;e.fallGroup.position.set(x,y,z);e.fallGroup.rotation.y=0;e.fallGroup.visible=true;const prop=e.buildFallProp(e.fallState.sc.id,1,Math.max(.46,Math.min(.85,Math.min(hole.width,hole.length)*.25)));s.fallCatchY=y+prop.catchY;s.fallRimY=y+prop.rimY;}else{const x=side*6.35,y=-6.2;s.fallTargetZ=.3;e.fallGroup.position.set(x,y,.3);e.fallGroup.rotation.y=-side*.32;e.fallGroup.visible=true;const prop=e.buildFallProp(e.fallState.sc.id,side,1.25);s.fallCatchY=y+prop.catchY;s.fallRimY=y+prop.rimY;}p.shadow.visible=false;}
   function returnFromEdge(){if(!s.falling||s.fallMode!=='edge'||s.fallPhase!=='fall'||s.fallReturning)return false;s.fallReturning=true;s.fallReturnT=0;s.fallReturnX=p.root.position.x;s.fallReturnY=p.root.position.y;s.fallReturnZ=p.root.position.z;return true;}
-  function startCrash(mesh,impactFloorY=0,reason='obstacle'){if(s.crashing||s.falling)return;Object.assign(s,{crashing:true,crashT:0,cObs:mesh,cObsKick:-1.35,jumpQ:false,sliding:false,fastFall:false,grounded:false});mesh.userData.reason=reason;s.appleY=Math.min(s.appleY,impactFloorY+C.APPLE_R+.35);p.root.position.y=s.appleY;p.root.userData.crashFloor=impactFloorY+C.APPLE_R;$('wind-hud').hidden=true;R.hideBanner();s.cIdx=(s.cIdx+1+Math.floor(Math.random()*(e.CRASH_VARIANTS.length-1)))%e.CRASH_VARIANTS.length;s.cVar=e.CRASH_VARIANTS[s.cIdx];const off=p.root.position.x-mesh.position.x;s.cDir=Math.abs(off)>.08?Math.sign(off):(Math.random()<.5?-1:1);s.scX=1.48;s.scY=1.36;s.scZ=.42;const sf=.92+(s.speed-20.5)*.025,id=s.cVar.id,phys=id.startsWith('phys_');if(id==='phys_rebound'){Object.assign(s,{tScX:1.24,tScY:1.18,tScZ:.68,cVx:s.cDir*3.2*sf,cVz:14.5*sf,cVy:7.8*sf,cSx:-9.5,cSy:s.cDir*4.5,cSz:0});}else if(id==='phys_tumble'){Object.assign(s,{tScX:1.12,tScY:.9,tScZ:1.12,cVx:s.cDir*4.4*sf,cVz:7.2*sf,cVy:9.5*sf,cSx:14.5,cSy:0,cSz:-s.cDir*9.5});}else if(id==='phys_slide'){Object.assign(s,{tScX:1.2,tScY:.84,tScZ:.85,cVx:s.cDir*2.4*sf,cVz:16.5*sf,cVy:2.4,cSx:-12.5,cSy:s.cDir*8,cSz:0});}else if(id==='phys_billiard'){Object.assign(s,{tScX:1.22,tScY:1.12,tScZ:.76,cVx:s.cDir*10.8*sf,cVz:9.5*sf,cVy:5.2*sf,cSx:7.5,cSy:-s.cDir*16,cSz:-s.cDir*12.5});}else if(id==='pancake'){Object.assign(s,{tScX:1.56,tScY:1.4,tScZ:.38,cVx:s.cDir*2.6*sf,cVz:11.2*sf,cVy:8.8*sf});}else if(id==='flip'){Object.assign(s,{tScX:.78,tScY:1.38,tScZ:.78,cVx:s.cDir*3.8*sf,cVz:8.8*sf,cVy:14.2*sf});}else{Object.assign(s,{tScX:1.16,tScY:1.16,tScZ:1.16,cVx:s.cDir*2.8*sf,cVz:10.5*sf,cVy:7.8*sf});}e.dizzyGroup.visible=!phys;e.spawnSplash(p.root.position.x,p.root.position.y+.25,p.root.position.z,phys?10:18);w.camera.position.z+=.75;cCamPos.set(p.root.position.x*.42,w.basePos.y,7.8);cCamLook.set(p.root.position.x*.6,Math.max(.95,p.root.position.y),-1.4);}
-  function shiftLane(dir){if(!s.playing||s.crashing)return;if(s.falling){if(s.fallMode==='edge'&&dir===-s.fallSide)returnFromEdge();return;}const cur=s.laneT<1?s.laneEndPos:s.lanePos;let target=dir<0?(cur>Math.floor(cur)+.16?Math.floor(cur):Math.round(cur)-1):(cur<Math.ceil(cur)-.16?Math.ceil(cur):Math.round(cur)+1);target=R.clamp(target,.4,3.6);if(Math.abs(target-cur)<.02)return;s.laneStartPos=s.lanePos;s.laneEndPos=target;s.laneT=0;if(!s.sliding){s.tScX=.94;s.tScY=1.04;s.tScZ=1.02;}s.tiltZ=-dir*.16;}
-  function jump(){if(!s.playing||s.falling||s.crashing)return;let activated=false;for(const orb of w.orbs){if(orb.activated)continue;if(Math.abs(p.root.position.x-orb.mesh.position.x)<1.15&&Math.abs(orb.mesh.position.z)<1.55){orb.activated=true;orb.mesh.visible=false;const boost=Math.sqrt(2*Math.abs(C.GRAV)*orb.wagon.height)*1.04;if(s.grounded||s.jumpQ)s.jumpBoost=boost;else s.velY=Math.max(s.velY,boost);s.fastFall=false;s.sliding=false;s.slideT=0;s.cameraLiftT=2.2;activated=true;break;}}if(!s.grounded||s.jumpQ)return;if(!activated)s.jumpBoost=0;s.sliding=false;s.slideT=0;s.fastFall=false;s.jumpQ=true;s.jumpAnt=.025;s.tScX=1.18;s.tScY=.78;s.tScZ=1.18;}
+  function startCrash(mesh,impactFloorY=0,reason='obstacle'){if(s.crashing||s.falling)return;if(R.sfx)R.sfx.crash();Object.assign(s,{crashing:true,crashT:0,cObs:mesh,cObsKick:-1.35,jumpQ:false,sliding:false,fastFall:false,grounded:false});mesh.userData.reason=reason;s.appleY=Math.min(s.appleY,impactFloorY+C.APPLE_R+.35);p.root.position.y=s.appleY;p.root.userData.crashFloor=impactFloorY+C.APPLE_R;$('wind-hud').hidden=true;R.hideBanner();s.cIdx=(s.cIdx+1+Math.floor(Math.random()*(e.CRASH_VARIANTS.length-1)))%e.CRASH_VARIANTS.length;s.cVar=e.CRASH_VARIANTS[s.cIdx];const off=p.root.position.x-mesh.position.x;s.cDir=Math.abs(off)>.08?Math.sign(off):(Math.random()<.5?-1:1);s.scX=1.48;s.scY=1.36;s.scZ=.42;const sf=.92+(s.speed-20.5)*.025,id=s.cVar.id,phys=id.startsWith('phys_');if(id==='phys_rebound'){Object.assign(s,{tScX:1.24,tScY:1.18,tScZ:.68,cVx:s.cDir*3.2*sf,cVz:14.5*sf,cVy:7.8*sf,cSx:-9.5,cSy:s.cDir*4.5,cSz:0});}else if(id==='phys_tumble'){Object.assign(s,{tScX:1.12,tScY:.9,tScZ:1.12,cVx:s.cDir*4.4*sf,cVz:7.2*sf,cVy:9.5*sf,cSx:14.5,cSy:0,cSz:-s.cDir*9.5});}else if(id==='phys_slide'){Object.assign(s,{tScX:1.2,tScY:.84,tScZ:.85,cVx:s.cDir*2.4*sf,cVz:16.5*sf,cVy:2.4,cSx:-12.5,cSy:s.cDir*8,cSz:0});}else if(id==='phys_billiard'){Object.assign(s,{tScX:1.22,tScY:1.12,tScZ:.76,cVx:s.cDir*10.8*sf,cVz:9.5*sf,cVy:5.2*sf,cSx:7.5,cSy:-s.cDir*16,cSz:-s.cDir*12.5});}else if(id==='pancake'){Object.assign(s,{tScX:1.56,tScY:1.4,tScZ:.38,cVx:s.cDir*2.6*sf,cVz:11.2*sf,cVy:8.8*sf});}else if(id==='flip'){Object.assign(s,{tScX:.78,tScY:1.38,tScZ:.78,cVx:s.cDir*3.8*sf,cVz:8.8*sf,cVy:14.2*sf});}else{Object.assign(s,{tScX:1.16,tScY:1.16,tScZ:1.16,cVx:s.cDir*2.8*sf,cVz:10.5*sf,cVy:7.8*sf});}e.dizzyGroup.visible=!phys;e.spawnSplash(p.root.position.x,p.root.position.y+.25,p.root.position.z,phys?10:18);w.camera.position.z+=.75;cCamPos.set(p.root.position.x*.42,w.basePos.y,7.8);cCamLook.set(p.root.position.x*.6,Math.max(.95,p.root.position.y),-1.4);}
+  function shiftLane(dir){if(!s.playing||s.crashing)return;if(s.falling){if(s.fallMode==='edge'&&dir===-s.fallSide)returnFromEdge();return;}const cur=s.laneT<1?s.laneEndPos:s.lanePos;let target=dir<0?(cur>Math.floor(cur)+.16?Math.floor(cur):Math.round(cur)-1):(cur<Math.ceil(cur)-.16?Math.ceil(cur):Math.round(cur)+1);target=R.clamp(target,.4,3.6);if(Math.abs(target-cur)<.02)return;s.laneStartPos=s.lanePos;s.laneEndPos=target;s.laneT=0;if(R.sfx)R.sfx.whoosh();if(!s.sliding){s.tScX=.94;s.tScY=1.04;s.tScZ=1.02;}s.tiltZ=-dir*.16;}
+  function jump(){if(!s.playing||s.falling||s.crashing)return;let activated=false;for(const orb of w.orbs){if(orb.activated)continue;if(Math.abs(p.root.position.x-orb.mesh.position.x)<1.15&&Math.abs(orb.mesh.position.z)<1.55){orb.activated=true;orb.mesh.visible=false;const boost=Math.sqrt(2*Math.abs(C.GRAV)*orb.wagon.height)*1.04;if(s.grounded||s.jumpQ)s.jumpBoost=boost;else s.velY=Math.max(s.velY,boost);s.fastFall=false;s.sliding=false;s.slideT=0;s.cameraLiftT=2.2;s.fovKick=1;e.spawnSplash(p.root.position.x,p.root.position.y,p.root.position.z,14,true);if(R.sfx)R.sfx.orb();activated=true;break;}}if(!s.grounded||s.jumpQ)return;if(!activated)s.jumpBoost=0;s.sliding=false;s.slideT=0;s.fastFall=false;s.jumpQ=true;s.jumpAnt=.025;s.tScX=1.18;s.tScY=.78;s.tScZ=1.18;if(R.sfx)R.sfx.jump();}
   function moveD(){if(!s.playing||s.falling||s.crashing)return;if(!s.grounded||s.jumpQ){s.jumpQ=false;s.fastFall=true;s.velY=Math.min(s.velY,-40);s.tScX=.78;s.tScY=1.28;s.tScZ=.78;}else{s.sliding=true;s.slideT=.48;s.tScX=1.32;s.tScY=.54;s.tScZ=1.32;}}
   R.game={state:s,resetRig,rollRig,getActiveHoleAt,getSupportHeightAt,triggerGraze,startGame,gameOver,toMenu,startFall,startCrash,returnFromEdge,shiftLane,jump,moveD,moveL:()=>shiftLane(-1),moveR:()=>shiftLane(1),cCamPos,cCamLook,rAxis,dQuat,tipVec,get isPlaying(){return s.playing;},get distance(){return s.dist;}};
 })();
@@ -924,16 +998,16 @@ textarea::placeholder{color:#6f8198}
     for(let i=w.carrots.length-1;i>=0;i--){const carrot=w.carrots[i];carrot.z+=step;carrot.mesh.position.z=carrot.z;carrot.mesh.rotation.y+=dt*.8;if(carrot.z>8){R.scene.remove(carrot.mesh);w.carrots.splice(i,1);}}
     for(let i=w.holes.length-1;i>=0;i--){const h=w.holes[i];h.z+=step;h.mesh.position.z=h.z;if(h.z-h.length*.5>14){R.scene.remove(h.mesh);w.holes.splice(i,1);}}if(Math.abs(p.root.position.x)>C.TABLE_HALF_W+.12){g.startFall(p.root.position.x<0?-1:1,'edge');return;}
     const prevBot=prevY-C.APPLE_R;for(const v of w.wagons){const hl=v.length*.5,front=v.z+hl,back=v.z-hl,inX=Math.abs(p.root.position.x-v.mesh.position.x)<1.02,wasOut=Math.abs(s.prevX-v.mesh.position.x)>=1.02,inZ=0>=back+.05&&0<=front-.05,safe=v.hasRamp&&0>=front-.35&&0<=front+v.rampLen+.35;if(inX&&inZ&&!safe){if(wasOut&&prevBot<v.height-.12){g.startCrash(v.mesh,Math.max(0,s.groundH));return;}if(!wasOut&&prevBot<v.height-.22){if(!v.grazed&&!s.grounded&&prevBot>=v.height-.52){v.grazed=true;g.triggerGraze('ledge',v);}else if(!v.grazed){g.startCrash(v.mesh,Math.max(0,s.groundH));return;}}}}
-    s.groundH=g.getSupportHeightAt(p.root.position.x,0);const floor=s.groundH+C.APPLE_R;if(s.sliding){s.slideT-=dt;if(s.slideT<=0)s.sliding=false;}if(s.jumpQ){s.jumpAnt-=dt;if(s.jumpAnt<=0){s.jumpQ=false;s.velY=s.jumpBoost||C.JUMP_F;s.jumpBoost=0;s.grounded=false;s.tScX=.84;s.tScY=1.22;s.tScZ=.84;s.flipSpd=6.8;}}if(s.grounded){if(s.groundH<-1){g.startFall(0,'hole',g.getActiveHoleAt(p.root.position.x,0));return;}if(s.appleY>floor+.22){s.grounded=false;s.velY=0;}else s.appleY=floor;}if(!s.grounded){s.velY+=C.GRAV*dt;s.appleY+=s.velY*dt;const st=Math.min(.2,Math.abs(s.velY)*.0095);s.tScX=1-st*.5;s.tScY=1+st;s.tScZ=1-st*.5;if(s.appleY<=floor&&s.velY<=0){const imp=Math.abs(s.velY);s.appleY=floor;s.velY=0;s.grounded=true;s.flipSpd=0;if(s.fastFall){s.fastFall=false;s.sliding=true;s.slideT=.48;s.tScX=1.38;s.tScY=.48;s.tScZ=1.38;}else{const sq=Math.min(.26,imp*.017);s.tScX=1+sq;s.tScY=1-sq*.85;s.tScZ=1+sq;}}if(s.appleY<=C.APPLE_R-.25&&s.groundH<-1){g.startFall(0,'hole',g.getActiveHoleAt(p.root.position.x,0));return;}}else if(s.sliding){s.tScX=1.34;s.tScY=.52;s.tScZ=1.34;}else if(!s.jumpQ){const wb=Math.sin(s.dist*3.8)*.03;s.tScX=1+wb;s.tScY=1-wb;s.tScZ=1+wb*.5;}
+    s.groundH=g.getSupportHeightAt(p.root.position.x,0);const floor=s.groundH+C.APPLE_R;if(s.sliding){s.slideT-=dt;if(s.slideT<=0)s.sliding=false;}if(s.jumpQ){s.jumpAnt-=dt;if(s.jumpAnt<=0){s.jumpQ=false;s.velY=s.jumpBoost||C.JUMP_F;s.jumpBoost=0;s.grounded=false;s.tScX=.84;s.tScY=1.22;s.tScZ=.84;s.flipSpd=6.8;}}if(s.grounded){if(s.groundH<-1){g.startFall(0,'hole',g.getActiveHoleAt(p.root.position.x,0));return;}if(s.appleY>floor+.22){s.grounded=false;s.velY=0;}else s.appleY=floor;}if(!s.grounded){s.velY+=C.GRAV*dt;s.appleY+=s.velY*dt;const st=Math.min(.2,Math.abs(s.velY)*.0095);s.tScX=1-st*.5;s.tScY=1+st;s.tScZ=1-st*.5;if(s.appleY<=floor&&s.velY<=0){const imp=Math.abs(s.velY);if(imp>4){e.spawnSplash(p.root.position.x,floor-C.APPLE_R+.05,0,6,true);if(R.sfx)R.sfx.land(imp);}s.appleY=floor;s.velY=0;s.grounded=true;s.flipSpd=0;if(s.fastFall){s.fastFall=false;s.sliding=true;s.slideT=.48;s.tScX=1.38;s.tScY=.48;s.tScZ=1.38;}else{const sq=Math.min(.26,imp*.017);s.tScX=1+sq;s.tScY=1-sq*.85;s.tScZ=1+sq;}}if(s.appleY<=C.APPLE_R-.25&&s.groundH<-1){g.startFall(0,'hole',g.getActiveHoleAt(p.root.position.x,0));return;}}else if(s.sliding){s.tScX=1.34;s.tScY=.52;s.tScZ=1.34;}else if(!s.jumpQ){const wb=Math.sin(s.dist*3.8)*.03;s.tScX=1+wb;s.tScY=1-wb;s.tScZ=1+wb*.5;}
     const sl=1-Math.exp(-20*dt);s.scX+=(s.tScX-s.scX)*sl;s.scY+=(s.tScY-s.scY)*sl;s.scZ+=(s.tScZ-s.scZ)*sl;p.squash.scale.set(s.scX,s.scY,s.scZ);p.squash.position.y=(s.scY-1)*C.APPLE_R;s.tiltZ*=Math.exp(-11*dt);p.squash.rotation.z=s.tiltZ-dx*.24-s.windDir*(s.windState==='blow'?.14:0)+(s.grazeWobble>0?Math.sin(elapsed*44)*s.grazeWobble*.45:0);const arc=Math.sin(s.laneT*Math.PI)*(s.grounded&&!s.sliding?.08:.02);s.laneArc+=(arc-s.laneArc)*(1-Math.exp(-16*dt));p.root.position.y=s.appleY+s.laneArc+Math.min(.32,Math.max(0,s.appleY-(Math.max(0,s.groundH)+C.APPLE_R))*.14);g.rollRig(p,dx,-step*(s.sliding?1.5:1),!s.grounded);if(!s.grounded&&s.flipSpd>0){g.rAxis.set(1,0,0);g.dQuat.setFromAxisAngle(g.rAxis,-s.flipSpd*dt);p.spin.quaternion.premultiply(g.dQuat);s.flipSpd=Math.max(0,s.flipSpd-dt*5.5);}p.leaf.rotation.z=Math.sin(elapsed*18)*.13;
-    for(const carrot of w.carrots){if(carrot.collected)continue;if(Math.abs(p.root.position.x-carrot.mesh.position.x)<1.05&&Math.abs(carrot.z)<1.25&&s.groundH>=carrot.wagon.height-.05&&s.appleY>=carrot.wagon.height+C.APPLE_R-.3&&s.appleY<carrot.wagon.height+C.APPLE_R+1.4){carrot.collected=true;carrot.mesh.visible=false;s.coins++;R.progression.addCarrot();$('coin-val').textContent=String(s.coins);$('menu-carrots').textContent=String(R.progression.state.totalCarrots);}}
+    for(const carrot of w.carrots){if(carrot.collected)continue;if(Math.abs(p.root.position.x-carrot.mesh.position.x)<1.05&&Math.abs(carrot.z)<1.25&&s.groundH>=carrot.wagon.height-.05&&s.appleY>=carrot.wagon.height+C.APPLE_R-.3&&s.appleY<carrot.wagon.height+C.APPLE_R+1.4){carrot.collected=true;carrot.mesh.visible=false;e.spawnSplash(p.root.position.x,p.root.position.y,p.root.position.z,10,true);if(R.sfx)R.sfx.collect();s.coins++;R.progression.addCarrot();$('coin-val').textContent=String(s.coins);$('menu-carrots').textContent=String(R.progression.state.totalCarrots);}}
     const vis=Math.max(0,s.groundH),above=Math.max(0,p.root.position.y-(vis+C.APPLE_R)),over=s.groundH<-1,fade=over?0:R.clamp((C.TABLE_HALF_W+.3-Math.abs(p.root.position.x))/.7,0,1);p.shadow.position.set(p.root.position.x,vis+.015,0);p.shadow.scale.setScalar(Math.max(.01,Math.max(.42,1-above*.16)*fade*(s.sliding?1.25:1)));p.shadow.material.opacity=Math.max(0,(.4-above*.08)*fade);
     s.cameraLiftT=Math.max(0,s.cameraLiftT-dt);const liftTarget=s.cameraLiftT>0?3.8:0;s.cameraLift+=(liftTarget-s.cameraLift)*(1-Math.exp(-1.25*dt));let camX=w.basePos.x,lookX=w.baseLook.x,center=false,left=true,right=true;for(const v of w.wagons){const hl=v.length*.5,front=v.z+hl+v.rampLen,back=v.z-hl;if(front>-13.5&&back<3.5&&v.blocks>=4){if(v.lane===1)center=true;else if(v.lane===0)left=false;else if(v.lane===2)right=false;}}if(center){const dir=left&&!right?-1:(right&&!left?1:(p.root.position.x<-.2?-1:1));camX=dir*3.85;lookX=dir*.72;}const cl=1-Math.exp(-.95*dt);w.camera.position.set(w.camera.position.x+(camX-w.camera.position.x)*cl+(s.camShake>0?Math.cos(elapsed*15)*s.camShake*.04:0),w.camera.position.y+(w.basePos.y+s.cameraLift-w.camera.position.y)*cl+(s.camShake>0?Math.sin(elapsed*17)*s.camShake*.04:0),w.camera.position.z+(w.basePos.z-w.camera.position.z)*cl);w.curLook.x+=(lookX-w.curLook.x)*cl;w.curLook.y+=(w.baseLook.y+s.cameraLift*.42-w.curLook.y)*cl;w.curLook.z+=(w.baseLook.z-w.curLook.z)*cl;w.camera.lookAt(w.curLook);
     const bottom=p.root.position.y-C.APPLE_R+.1,top=bottom+C.APPLE_R*2*s.scY-.16;for(let i=w.obstacles.length-1;i>=0;i--){const o=w.obstacles[i];o.z+=step;o.mesh.position.z=o.z;if(o.spinObj)o.spinObj.rotation.y+=dt*11;if(o.shakeT>0){o.shakeT-=dt;o.mesh.rotation.z=Math.sin(elapsed*45)*o.shakeT*.5;}if(!o.grazed&&Math.abs(p.root.position.x-o.mesh.position.x)<o.hitBox.w*.5+.34&&Math.abs(o.z)<o.hitBox.d*.5+.34&&bottom<o.hitBox.maxY&&top>o.hitBox.minY){if(o.kind==='low'&&!s.grounded&&bottom>=o.hitBox.maxY-.48){o.grazed=true;o.shakeT=.45;g.triggerGraze('top',o);}else if(o.kind==='overhead'&&(s.sliding||s.fastFall)&&top<=o.hitBox.minY+.48){o.grazed=true;o.shakeT=.45;g.triggerGraze('under',o);}else{g.startCrash(o.mesh,o.baseY);break;}}if(o.z>8.2){R.scene.remove(o.mesh);w.obstacles.splice(i,1);}}
     const min=Math.min(w.obstacles.length?Math.min(...w.obstacles.map(o=>o.z)):0,w.wagons.length?Math.min(...w.wagons.map(v=>v.z-v.length*.5)):0,w.holes.length?Math.min(...w.holes.map(h=>h.z-h.length*.5)):0,w.diners.length?Math.min(...w.diners.map(d=>d.z)):0,-45);if(min>-235)R.obstacles.spawnSegment(min-16);
     if(net.active&&net.rival.alive){net.rival.prevX=r.root.position.x;r.root.position.x+=(net.rival.x-r.root.position.x)*(1-Math.exp(-13*dt));r.root.position.y+=(net.rival.y-r.root.position.y)*Math.min(1,dt*20);g.rollRig(r,r.root.position.x-net.rival.prevX,-step,r.root.position.y>C.APPLE_R+.1);r.shadow.position.set(r.root.position.x,Math.max(0,g.getSupportHeightAt(r.root.position.x,-.4))+.015,-.4);if(net.rival.sliding){r.squash.scale.set(1.34,.52,1.34);r.squash.position.y=(.52-1)*C.APPLE_R;}else{r.squash.scale.set(1,1,1);r.squash.position.y=0;}const now=performance.now();if(now-net.lastSync>50){net.lastSync=now;R.p2p.send({type:'state',x:+p.root.position.x.toFixed(2),y:+p.root.position.y.toFixed(2),sliding:s.sliding,score:Math.floor(s.dist)});}}
   }
-  function animate(now=performance.now()){requestAnimationFrame(animate);const dt=Math.min((now-last)/1000,.05);last=now;elapsed+=dt;particles(dt);if(s.playing){if(s.crashing)crash(dt);else if(s.falling)fall(dt);else run(dt);}else{p.spin.rotation.y+=dt*1.1;const b=Math.sin(elapsed*3.5)*.025;p.squash.scale.set(1+b,1-b,1+b);p.squash.position.y=-b*C.APPLE_R;}R.actors.updateAppleTrail(dt,s.playing?s.speed:0,s.playing);w.renderer.render(w.scene,w.camera);}
+  function animate(now=performance.now()){requestAnimationFrame(animate);const dt=Math.max(0,Math.min((now-last)/1000,.05));last=now;elapsed+=dt;particles(dt);if(s.playing){if(s.crashing)crash(dt);else if(s.falling)fall(dt);else run(dt);}else{p.spin.rotation.y+=dt*1.1;const b=Math.sin(elapsed*3.5)*.025;p.squash.scale.set(1+b,1-b,1+b);p.squash.position.y=-b*C.APPLE_R;}R.actors.updateAppleTrail(dt,s.playing?s.speed:0,s.playing);const fovT=s.playing?60+Math.max(0,Math.min(1,(s.speed-20.5)/23.5))*10+(s.fovKick||0)*6:60;w.camera.fov=R.clamp(w.camera.fov+(fovT-w.camera.fov)*(1-Math.exp(-4*dt)),50,85);if(Math.abs(fovT-w.camera.fov)>.01)w.camera.updateProjectionMatrix();s.fovKick=(s.fovKick||0)*Math.exp(-2.2*dt);if(R.sfx)R.sfx.setRoll(s.playing?Math.max(0,Math.min(1,(s.speed-18)/26)):0);w.renderer.render(w.scene,w.camera);}
   R.loop={animate};
 })();
 
