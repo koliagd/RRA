@@ -35,7 +35,20 @@ function animate(now) {
     const hit = hits.find(h => h.distance > 4.5);
     const aimPt = hit ? hit.point : ray.ray.at(210, new THREE.Vector3());
 
-    player.update(dt, thr, steer, aimPt);
+    let playerAimPt = aimPt;
+    if (sniper && player.alive) {
+        // В снайпере луч из камеры идёт вдоль ствола: точка прицела зависит от самого ствола,
+        // и с компенсацией падения снаряда получается положительная обратная связь —
+        // ствол задирается до упора, а камера на дуле уезжает вверх. Поэтому в прицеле
+        // наводим башню по виртуальному лучу обзора (yaw/pitch камеры из camera.js).
+        const vp = cameraRig.viewYawPitch();
+        const cp = Math.cos(vp.pitch);
+        playerAimPt = new THREE.Vector3(
+            player.pos.x + Math.sin(vp.yaw) * cp * 80,
+            player.pos.y + 1.2 - Math.sin(vp.pitch) * 80,
+            player.pos.z + Math.cos(vp.yaw) * cp * 80);
+    }
+    player.update(dt, thr, steer, playerAimPt);
 
     document.getElementById('reload-bar').style.width = (player.cd <= 0 ? 100 : ((player.specs.reload - player.cd) / player.specs.reload) * 100) + '%';
     reticleEl.classList.toggle('reloading', player.cd > 0); // кольцо прицела краснеет на перезарядке
