@@ -191,6 +191,8 @@ function buildProceduralTank(tank) {
     ];
     tank.collideR = V.trackX + 0.68;
     tank.hitHalf = { x: V.trackX + 0.35, z: HL + 0.18 }; // ориентированный хитбокс корпуса: снаряды пробивают со всех сторон — лоб, борт, корма, башня
+    tank.barrelHitR = 0.22 + 0.08 * BR; // радиус «попадания по стволу» вокруг его оси
+    tank.barrelA = new THREE.Vector3(); tank.barrelB = new THREE.Vector3(); // мировые концы ствола (обновляет Tank.update)
     tank.muzzleZ = V.barrelLen + 0.23;
 
     // Башня по варианту
@@ -388,6 +390,11 @@ class Tank {
         this.root.rotation.set(this.pitch, this.yaw, this.roll, 'YXZ');
         this.turret.rotation.y = this.turretYaw;
         this.pivot.rotation.x = this.barrelPitch;
+        // Мировые концы ствола для хит-теста снарядов: ствол торчит за корпус —
+        // по нему тоже должно попадать (см. shellHitsTank в game.js).
+        this.barrel.updateWorldMatrix(true, false);
+        this.barrelA.set(0, 0, 0.15); this.barrel.localToWorld(this.barrelA);
+        this.barrelB.set(0, 0, this.muzzleZ || 2.28); this.barrel.localToWorld(this.barrelB);
     }
 
     shoot() {
