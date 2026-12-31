@@ -20,10 +20,10 @@
   const rival=createApple('#2ed573','#feca57',true);rival.root.visible=rival.shadow.visible=false;scene.add(rival.root);
   // --- Motion blur яблока: velocity-based, подкадровая аккумуляция (sub-frame trail) ---
   // Копим позы яблока (позиция + вращение + squash) за shutter-окно и каждый кадр рисуем
-  // 17 полупрозрачных копий на лаггах 10..170 мс позади текущей позы, каждая растянута вдоль вектора скорости (смазанная масса, а не отдельные клоны): при высокой скорости
+  // 6 полупрозрачных копий на сэмплах 24 FPS (лагги 41..250 мс) позади текущей позы, каждая полностью растянута вдоль вектора скорости на шаг сэмпла с запасом — одна сплошная смазанная масса, а не отдельные клоны: при высокой скорости
   // копии вытягивают яблоко в шлейф вдоль траектории (как на фото), при остановке скорость
   // по окну 80 мс ~ 0 -> все копии прозрачны, яблоко полностью чёткое.
-  const TRAIL_N=17,TRAIL_STEP=.01,TRAIL_WINDOW=.24;
+  const TRAIL_N=6,TRAIL_STEP=1/24,TRAIL_WINDOW=.32; // TRAIL_STEP: только яблоко сэмплируется в 24 FPS
   const trailSamples=[],trailGhosts=[];
   let trailTime=0,trailSpeed=0;
   const trailTmpQ=R.useThree?new R.Quaternion():null;
@@ -57,15 +57,8 @@
     trailTime+=dt;
     const pos=player.root.position;let last=trailSamples[trailSamples.length-1];
     if(last&&(trailTime-last.t>.25||pos.distanceTo(last.pos)>2.5)){clearAppleTrail();last=null;}
-    if(last){ // подкадровые сэмплы внутри шага: при 24 FPS шаг 41 мс, а сэмплы нужны каждые ~10 мс
-      const span=trailTime-last.t,gaps=Math.floor(span/TRAIL_STEP);
-      for(let gi=1;gi<=gaps;gi++){
-        const lt=last.t+gi*TRAIL_STEP;if(lt>=trailTime-1e-4)break;
-        const f=(lt-last.t)/span;
-        trailSamples.push({t:lt,pos:last.pos.clone().lerp(pos,f),quat:trailTmpQ.copy(last.quat).slerp(player.spin.quaternion,f).clone(),sc:last.sc.clone().lerp(player.squash.scale,f),sy:last.sy+(player.squash.position.y-last.sy)*f,rz:last.rz+(player.squash.rotation.z-last.rz)*f});
-      }
-    }
-    trailSamples.push({t:trailTime,pos:pos.clone(),quat:player.spin.quaternion.clone(),sc:player.squash.scale.clone(),sy:player.squash.position.y,rz:player.squash.rotation.z});
+    if(!last||trailTime-last.t>=TRAIL_STEP-.002) // поза яблока пишется только в 24 FPS; игра идёт в полный FPS
+      trailSamples.push({t:trailTime,pos:pos.clone(),quat:player.spin.quaternion.clone(),sc:player.squash.scale.clone(),sy:player.squash.position.y,rz:player.squash.rotation.z});
     while(trailSamples.length&&trailSamples[0].t<trailTime-TRAIL_WINDOW)trailSamples.shift();
     const bp=trailSampleAt(trailTime-.08);
     let sp=0;
@@ -78,14 +71,14 @@
       if(g.bodyMats.length&&g.bodyMats[0].map!==bm.map)g.bodyMats.forEach(m=>{m.map=bm.map;if(m.color&&bm.color&&m.color.copy)m.color.copy(bm.color);m.needsUpdate=true;});
       if(g.leafMats.length&&lm.color&&g.leafMats[0].color&&g.leafMats[0].color.copy&&!g.leafMats[0].color.equals(lm.color))g.leafMats.forEach(m=>m.color.copy(lm.color));
       const s=trailSampleAt(trailTime-g.lag);
-      const op=.26*Math.pow(1-i/(TRAIL_N+.5),1.35)*factor;
+      const op=.30*Math.pow(1-i/(TRAIL_N+.5),.8)*factor;
       if(!s||op<.004){g.root.visible=false;continue;}
       const{a,b,f}=s;
       g.root.position.copy(a.pos).lerp(b.pos,f);
       { // растяжение копии вдоль вектора скорости (stretch-матрица I+(k-1)dd^T): смаз, а не клон
         const vx=pos.x-g.root.position.x,vy=pos.y-g.root.position.y,vz=pos.z-g.root.position.z;
         const len=Math.hypot(vx,vy,vz),spd=g.lag>0?len/g.lag:0;
-        const k=1+Math.min(1.1,spd*TRAIL_STEP*3/1.46);
+        const k=1+Math.min(1.9,spd*TRAIL_STEP*1.9/1.46); // длина растяжения >= шага сэмпла с запасом: сплошной смаз без разрывов
         if(len>1e-3&&k>1.01){
           const dx=vx/len,dy=vy/len,dz=vz/len,sv=k-1,e=trailTmpM.elements;
           e[0]=1+sv*dx*dx;e[1]=sv*dy*dx;e[2]=sv*dz*dx;e[3]=0;

@@ -454,7 +454,7 @@ textarea::placeholder{color:#6f8198}
       this.canvas=canvas;this.frames=0;this.width=1;this.height=1;this.dpr=1;this.fx=undefined;this._sz=new THREE.Vector2(1,1);
       this.renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance',stencil:false});
       this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-      this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=0.82; // темнее: без выбеленной картинки
+      this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=0.60; // темнее: без выбеленной картинки
       this.renderer.outputEncoding=THREE.sRGBEncoding;
       this.renderer.setClearColor(0xe6d8c3,1);
       canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();R.showToast('Восстановление графики…');});
@@ -508,28 +508,17 @@ textarea::placeholder{color:#6f8198}
   // предыдущей VP-матрицей камеры даёт экранный вектор скорости каждого пикселя, 16 тапов
   // вдоль него. Motion blur самого яблока — отдельно в js/actors.js: velocity-based
   // подкадровый шлейф по истории поз яблока (на месте яблоко остаётся полностью чётким).
-  // Плюс shutter-смаз всего движущегося (игра идёт в 24 FPS): накопленные прошлые кадры
-  // подмешиваются с маской по разнице с текущим кадром — движущееся смазывается, неподвижное чёткое.
+  // Игра рендерится в полный FPS; в 24 FPS сэмплируется только яблоко (velocity-trail в actors.js).
   // Финал: ACES, насыщенность, контраст, виньетка, гамма в sRGB.
   // Свечения (bloom) нет специально. Включается автоматически; ?fx=off — прямой рендер.
   const FS_VERT = `
     varying vec2 vUv;
     void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
   `;
-  const ACC_FRAG = `
-    uniform sampler2D tScene; uniform sampler2D tAcc; uniform float uReset; uniform float uKeep;
-    varying vec2 vUv;
-    void main(){
-      vec3 s = texture2D(tScene, vUv).rgb;
-      vec3 t = texture2D(tAcc, vUv).rgb;
-      vec3 c = uReset > 0.5 ? s : mix(s, t, uKeep);
-      gl_FragColor = vec4(c, 1.0);
-    }
-  `;
   const FINAL_FRAG = `
-    uniform sampler2D tScene; uniform sampler2D tAcc; uniform sampler2D tDepth;
+    uniform sampler2D tScene; uniform sampler2D tDepth;
     uniform mat4 uPrevVP; uniform mat4 uInvProj; uniform mat4 uInvView;
-    uniform vec2 uResolution; uniform float uHasPrev; uniform float uMotionStrength; uniform float uAccStrength;
+    uniform vec2 uResolution; uniform float uHasPrev; uniform float uMotionStrength;
     uniform float uHDR; uniform float uExposure;
     varying vec2 vUv;
     vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
@@ -570,12 +559,6 @@ textarea::placeholder{color:#6f8198}
           }
         }
       }
-      if (uHasPrev > 0.5 && uAccStrength > 0.003) { // shutter-смаз: прошлое подмешивается только туда, где кадр изменился
-        vec3 acc = texture2D(tAcc, vUv).rgb;
-        float diff = length(cur - acc);
-        float mw = clamp(diff * 2.5, 0.0, 1.0) * uAccStrength;
-        col = mix(col, acc, mw);
-      }
       col = toDisplay(col);
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = mix(vec3(luma), col, 1.14);
@@ -603,15 +586,14 @@ textarea::placeholder{color:#6f8198}
       this.fsQuad.frustumCulled = false;
       this.fsScene.add(this.fsQuad);
       const fsMat = (uniforms, frag) => new THREE.ShaderMaterial({ uniforms, vertexShader: FS_VERT, fragmentShader: frag, depthTest: false, depthWrite: false });
-      this.accMat = fsMat({ tScene: { value: null }, tAcc: { value: null }, uReset: { value: 1 }, uKeep: { value: 0.55 } }, ACC_FRAG);
       this.finalMat = fsMat({
-        tScene: { value: null }, tAcc: { value: null }, tDepth: { value: null },
+        tScene: { value: null }, tDepth: { value: null },
         uPrevVP: { value: this.prevVP }, uInvProj: { value: new THREE.Matrix4() }, uInvView: { value: new THREE.Matrix4() },
         uResolution: { value: new THREE.Vector2(1, 1) }, uHasPrev: { value: 0 },
-        uMotionStrength: { value: 1.0 }, uAccStrength: { value: 0.5 },
-        uHDR: { value: this.hdr ? 1 : 0 }, uExposure: { value: this.hdr ? 0.82 : 1.0 } // 0.82: темнее, без выбеленной картинки
+        uMotionStrength: { value: 1.0 },
+        uHDR: { value: this.hdr ? 1 : 0 }, uExposure: { value: this.hdr ? 0.60 : 1.0 } // 0.60: заметно темнее, без выбеленной картинки
       }, FINAL_FRAG);
-      this.sceneRT = null; this.accRTs = []; this.accIdx = 0; // shutter-накопление прошлых кадров (ping-pong)
+      this.sceneRT = null;
     }
     makeRT(w, h, depth) {
       const o = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: this.rtType, depthBuffer: !!depth, stencilBuffer: false };
@@ -624,10 +606,7 @@ textarea::placeholder{color:#6f8198}
       this.w = w; this.h = h;
       const dispose = rt => { if (rt) { if (rt.depthTexture) rt.depthTexture.dispose(); rt.dispose(); } };
       dispose(this.sceneRT);
-      this.accRTs.forEach(dispose);
       this.sceneRT = this.makeRT(w, h, true);
-      this.accRTs = [this.makeRT(w, h, false), this.makeRT(w, h, false)];
-      this.accIdx = 0;
       this.hasPrev = false;
       const U = this.finalMat.uniforms;
       U.tScene.value = this.sceneRT.texture; U.tDepth.value = this.sceneRT.depthTexture;
@@ -643,17 +622,7 @@ textarea::placeholder{color:#6f8198}
       U.uHasPrev.value = validPrev ? 1 : 0; // телепорт камеры (старт/респавн/смена сцены) — кадр без блюра
       U.uInvProj.value.copy(camera.projectionMatrixInverse);
       U.uInvView.value.copy(camera.matrixWorld); // ОБРАТНАЯ к view: view-space -> world (matrixWorldInverse тут даст зеркальный мусор)
-      U.tAcc.value = this.accRTs[this.accIdx].texture;
       this.drawQuad(this.finalMat, null);
-      { // обновляем накопление: mix(scene, прошлое, keep) — прошлые кадры затухают шлейфом
-        const read = this.accRTs[this.accIdx], write = this.accRTs[1 - this.accIdx];
-        const AU = this.accMat.uniforms;
-        AU.tScene.value = this.sceneRT.texture;
-        AU.tAcc.value = read.texture;
-        AU.uReset.value = validPrev ? 0 : 1;
-        this.drawQuad(this.accMat, write);
-        this.accIdx = 1 - this.accIdx;
-      }
       this.prevVP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       this.prevCamPos.copy(camera.position); this.prevFov = camera.fov;
       this.hasPrev = true;
@@ -735,10 +704,10 @@ textarea::placeholder{color:#6f8198}
   const rival=createApple('#2ed573','#feca57',true);rival.root.visible=rival.shadow.visible=false;scene.add(rival.root);
   // --- Motion blur яблока: velocity-based, подкадровая аккумуляция (sub-frame trail) ---
   // Копим позы яблока (позиция + вращение + squash) за shutter-окно и каждый кадр рисуем
-  // 17 полупрозрачных копий на лаггах 10..170 мс позади текущей позы, каждая растянута вдоль вектора скорости (смазанная масса, а не отдельные клоны): при высокой скорости
+  // 6 полупрозрачных копий на сэмплах 24 FPS (лагги 41..250 мс) позади текущей позы, каждая полностью растянута вдоль вектора скорости на шаг сэмпла с запасом — одна сплошная смазанная масса, а не отдельные клоны: при высокой скорости
   // копии вытягивают яблоко в шлейф вдоль траектории (как на фото), при остановке скорость
   // по окну 80 мс ~ 0 -> все копии прозрачны, яблоко полностью чёткое.
-  const TRAIL_N=17,TRAIL_STEP=.01,TRAIL_WINDOW=.24;
+  const TRAIL_N=6,TRAIL_STEP=1/24,TRAIL_WINDOW=.32; // TRAIL_STEP: только яблоко сэмплируется в 24 FPS
   const trailSamples=[],trailGhosts=[];
   let trailTime=0,trailSpeed=0;
   const trailTmpQ=R.useThree?new R.Quaternion():null;
@@ -772,15 +741,8 @@ textarea::placeholder{color:#6f8198}
     trailTime+=dt;
     const pos=player.root.position;let last=trailSamples[trailSamples.length-1];
     if(last&&(trailTime-last.t>.25||pos.distanceTo(last.pos)>2.5)){clearAppleTrail();last=null;}
-    if(last){ // подкадровые сэмплы внутри шага: при 24 FPS шаг 41 мс, а сэмплы нужны каждые ~10 мс
-      const span=trailTime-last.t,gaps=Math.floor(span/TRAIL_STEP);
-      for(let gi=1;gi<=gaps;gi++){
-        const lt=last.t+gi*TRAIL_STEP;if(lt>=trailTime-1e-4)break;
-        const f=(lt-last.t)/span;
-        trailSamples.push({t:lt,pos:last.pos.clone().lerp(pos,f),quat:trailTmpQ.copy(last.quat).slerp(player.spin.quaternion,f).clone(),sc:last.sc.clone().lerp(player.squash.scale,f),sy:last.sy+(player.squash.position.y-last.sy)*f,rz:last.rz+(player.squash.rotation.z-last.rz)*f});
-      }
-    }
-    trailSamples.push({t:trailTime,pos:pos.clone(),quat:player.spin.quaternion.clone(),sc:player.squash.scale.clone(),sy:player.squash.position.y,rz:player.squash.rotation.z});
+    if(!last||trailTime-last.t>=TRAIL_STEP-.002) // поза яблока пишется только в 24 FPS; игра идёт в полный FPS
+      trailSamples.push({t:trailTime,pos:pos.clone(),quat:player.spin.quaternion.clone(),sc:player.squash.scale.clone(),sy:player.squash.position.y,rz:player.squash.rotation.z});
     while(trailSamples.length&&trailSamples[0].t<trailTime-TRAIL_WINDOW)trailSamples.shift();
     const bp=trailSampleAt(trailTime-.08);
     let sp=0;
@@ -793,14 +755,14 @@ textarea::placeholder{color:#6f8198}
       if(g.bodyMats.length&&g.bodyMats[0].map!==bm.map)g.bodyMats.forEach(m=>{m.map=bm.map;if(m.color&&bm.color&&m.color.copy)m.color.copy(bm.color);m.needsUpdate=true;});
       if(g.leafMats.length&&lm.color&&g.leafMats[0].color&&g.leafMats[0].color.copy&&!g.leafMats[0].color.equals(lm.color))g.leafMats.forEach(m=>m.color.copy(lm.color));
       const s=trailSampleAt(trailTime-g.lag);
-      const op=.26*Math.pow(1-i/(TRAIL_N+.5),1.35)*factor;
+      const op=.30*Math.pow(1-i/(TRAIL_N+.5),.8)*factor;
       if(!s||op<.004){g.root.visible=false;continue;}
       const{a,b,f}=s;
       g.root.position.copy(a.pos).lerp(b.pos,f);
       { // растяжение копии вдоль вектора скорости (stretch-матрица I+(k-1)dd^T): смаз, а не клон
         const vx=pos.x-g.root.position.x,vy=pos.y-g.root.position.y,vz=pos.z-g.root.position.z;
         const len=Math.hypot(vx,vy,vz),spd=g.lag>0?len/g.lag:0;
-        const k=1+Math.min(1.1,spd*TRAIL_STEP*3/1.46);
+        const k=1+Math.min(1.9,spd*TRAIL_STEP*1.9/1.46); // длина растяжения >= шага сэмпла с запасом: сплошной смаз без разрывов
         if(len>1e-3&&k>1.01){
           const dx=vx/len,dy=vy/len,dz=vz/len,sv=k-1,e=trailTmpM.elements;
           e[0]=1+sv*dx*dx;e[1]=sv*dy*dx;e[2]=sv*dz*dx;e[3]=0;
@@ -941,7 +903,7 @@ textarea::placeholder{color:#6f8198}
 (() => {
   'use strict';
   const R=window.RRA,$=R.$,C=R.constants,w=R.world,p=R.actors.player,r=R.actors.rival,e=R.effects,g=R.game,s=g.state,net=R.network;
-  let last=performance.now(),elapsed=0;const FPS_STEP=1/24;let fpsAcc=0; // жёсткий кап 24 FPS: шаг игры и рендер только на 1/24с
+  let last=performance.now(),elapsed=0;
   function particles(dt){for(let i=e.crashParts.length-1;i>=0;i--){const v=e.crashParts[i];v.vy+=C.GRAV*.75*dt;v.mesh.position.x+=v.vx*dt;v.mesh.position.y+=v.vy*dt;v.mesh.position.z+=v.vz*dt;if(v.mesh.position.y<.08){v.mesh.position.y=.08;v.vx*=.65;v.vz*=.65;v.vy=0;}v.sc-=dt*1.15;if(v.sc<=.01){R.scene.remove(v.mesh);e.crashParts.splice(i,1);}else v.mesh.scale.setScalar(v.sc);}}
   function crash(dt){s.crashT+=dt;const id=s.cVar.id,phys=id.startsWith('phys_'),px=p.root.position.x,pz=p.root.position.z;if(Math.abs(s.cVx)>.02){p.root.position.x=R.clamp(px+s.cVx*dt,-C.TABLE_HALF_W+.5,C.TABLE_HALF_W-.5);s.cVx*=Math.pow(phys?.16:.1,dt);}if(Math.abs(s.cVz)>.02){p.root.position.z+=s.cVz*dt;s.cVz*=Math.pow(phys?.16:.1,dt);}s.cVy+=C.GRAV*.9*dt;s.appleY+=s.cVy*dt;const floor=p.root.userData.crashFloor||C.APPLE_R;if(s.appleY<=floor){s.appleY=floor;if(Math.abs(s.cVy)>1.8){s.cVy=-s.cVy*(phys?.48:.54);s.scX=1.28;s.scY=.72;s.scZ=1.28;}else s.cVy=0;}p.root.position.y=s.appleY;s.tScX+=(1-s.tScX)*Math.min(1,dt*8.5);s.tScY+=(1-s.tScY)*Math.min(1,dt*8.5);s.tScZ+=(1-s.tScZ)*Math.min(1,dt*8.5);const sl=Math.min(1,dt*18);s.scX+=(s.tScX-s.scX)*sl;s.scY+=(s.tScY-s.scY)*sl;s.scZ+=(s.tScZ-s.scZ)*sl;if(phys){g.rollRig(p,p.root.position.x-px,p.root.position.z-pz,s.appleY>floor+.05);p.spin.rotation.x+=s.cSx*dt;p.spin.rotation.y+=s.cSy*dt;p.spin.rotation.z+=s.cSz*dt;const sd=s.appleY<=floor+.05?Math.pow(.14,dt):Math.pow(.6,dt);s.cSx*=sd;s.cSy*=sd;s.cSz*=sd;p.squash.scale.set(s.scX,s.scY,s.scZ);p.squash.position.y=(s.scY-1)*C.APPLE_R;}else if(id==='pancake'){const j=Math.sin(s.crashT*28)*Math.exp(-s.crashT*4.5)*.22;p.squash.scale.set(s.scX+j,s.scY-j,s.scZ+j);p.squash.position.y=(s.scY-j-1)*C.APPLE_R;p.squash.rotation.z=Math.sin(s.crashT*20)*.32*Math.exp(-s.crashT*2.2);}else if(id==='flip'){p.squash.scale.set(s.scX,s.scY,s.scZ);p.squash.position.y=(s.scY-1)*C.APPLE_R;const fd=Math.exp(-s.crashT*1.4);p.spin.rotation.x+=dt*18*fd;p.spin.rotation.z+=s.cDir*dt*7.5*fd;}else{const sd=Math.exp(-s.crashT*1.6),wa=Math.min(.42,s.crashT*.75)*sd;p.squash.scale.set(s.scX,s.scY,s.scZ);p.squash.position.y=(s.scY-1)*C.APPLE_R;p.squash.rotation.z=Math.sin(s.crashT*17)*wa;p.spin.rotation.y+=s.cDir*dt*30*sd;}if(s.cObs&&s.cObs.userData.reason!=='fork'&&s.cObs.userData.reason!=='plate'){const ob=Math.sin(s.crashT*24)*Math.exp(-s.crashT*4.8);s.cObs.rotation.x=-ob*.24;if(Math.abs(s.cObsKick)>.01){s.cObs.position.z+=s.cObsKick*dt*6;s.cObsKick*=Math.pow(.08,dt);}}if(e.dizzyGroup.visible){e.dizzyGroup.position.set(p.root.position.x,p.root.position.y+1.15,p.root.position.z);e.dizzyStars.forEach((star,i)=>{const a=s.crashT*8+i*Math.PI/2;star.position.set(Math.cos(a)*.78,Math.sin(a*2)*.07,Math.sin(a)*.78);});}p.shadow.position.set(p.root.position.x,floor-C.APPLE_R+.015,p.root.position.z);const cl=1-Math.exp(-1.35*dt);w.camera.position.lerp(g.cCamPos,cl);w.curLook.lerp(g.cCamLook,cl);w.camera.lookAt(w.curLook);if(s.crashT>=.92)g.gameOver(s.cObs&&s.cObs.userData.reason?s.cObs.userData.reason:'obstacle');}
   function fall(dt){const bx=e.fallGroup.position.x,id=e.fallState.sc.id;if(s.fallReturning){s.fallReturnT=Math.min(1,s.fallReturnT+dt/.82);const t=R.smooth5(s.fallReturnT),targetX=s.fallSide*2.8;p.root.position.set(s.fallReturnX+(targetX-s.fallReturnX)*t,s.fallReturnY+(C.APPLE_R-s.fallReturnY)*t,s.fallReturnZ*(1-t));s.appleY=p.root.position.y;const ease=1-Math.exp(-1.1*dt);w.camera.position.lerp(w.basePos,ease);w.curLook.lerp(w.baseLook,ease);w.camera.lookAt(w.curLook);s.scX+=(1-s.scX)*ease;s.scY+=(1-s.scY)*ease;s.scZ+=(1-s.scZ)*ease;p.squash.scale.set(s.scX,s.scY,s.scZ);p.shadow.visible=true;p.shadow.position.set(p.root.position.x,.015,0);if(s.fallReturnT>=1){s.falling=false;s.fallReturning=false;s.fallPhase='fall';s.grounded=true;s.groundH=0;s.velY=0;s.lanePos=s.fallSide<0?1:3;s.laneStartPos=s.lanePos;s.laneEndPos=s.lanePos;s.laneT=1;s.appleY=C.APPLE_R;p.root.position.set(targetX,C.APPLE_R,0);p.shadow.position.set(targetX,.015,0);s.scX=s.scY=s.scZ=s.tScX=s.tScY=s.tScZ=1;p.squash.scale.set(1,1,1);e.fallGroup.visible=false;R.hideBanner();}return;}for(let i=e.fallState.fx.length-1;i>=0;i--){const f=e.fallState.fx[i];if(f.bub){f.mesh.position.y+=f.vy*dt;f.mesh.position.x+=Math.sin(elapsed*8+i)*.4*dt;}else{f.vy+=C.GRAV*.55*dt;f.mesh.position.x+=f.vx*dt;f.mesh.position.y+=f.vy*dt;f.mesh.position.z+=f.vz*dt;}f.life-=dt*1.7;f.mesh.scale.setScalar(Math.max(.01,f.life));if(f.life<=0){e.fallGroup.remove(f.mesh);e.fallState.fx.splice(i,1);}}if(e.fallState.parts.flies)e.fallState.parts.flies.forEach((fly,i)=>{const a=elapsed*9+i*2.1;fly.position.set(Math.cos(a)*.75,2.65+Math.sin(elapsed*14+i)*.15,Math.sin(a)*.75);});if(s.fallMode==='hole'){w.desCam.set(bx,4.6,s.fallTargetZ+2.15);w.desLook.set(bx,-6.5,s.fallTargetZ-.15);}else{w.desCam.set(s.fallSide*6.6,1.4,7.6);w.desLook.set(bx,-3.5,.3);}const cl=1-Math.exp(-1.05*dt);w.camera.position.lerp(w.desCam,cl);w.curLook.lerp(w.desLook,cl);w.camera.lookAt(w.curLook);if(s.fallPhase==='fall'){s.fallT+=dt;const t=Math.min(1,s.fallT/.62);p.root.position.x=s.fallStartX+(bx-s.fallStartX)*R.smooth5(t);p.root.position.z=s.fallStartZ+(s.fallTargetZ-s.fallStartZ)*R.smooth5(t);s.appleY=s.fallStartY+(s.fallCatchY-s.fallStartY)*Math.pow(t,1.65);p.root.position.y=s.appleY;g.rAxis.set(.25,0,s.fallMode==='hole'?.2:s.fallSide).normalize();g.dQuat.setFromAxisAngle(g.rAxis,-8.5*dt);p.spin.quaternion.premultiply(g.dQuat);if(e.fallState.lid){const op=R.clamp(1-Math.max(0,s.appleY-s.fallRimY)/4.5,0,1);s.fallLid=-R.smooth5(op)*1.85;e.fallState.lid.rotation.x=s.fallLid;}if(e.fallState.parts.cat)e.fallState.parts.cat.position.y=1.1+R.smooth5(t)*.9;if(e.fallState.parts.blades)e.fallState.parts.blades.rotation.y+=dt*28;if(t>=1){s.fallPhase='bin';s.fallEndT=0;const fx={poop:[2.35,0x6b3e1e,18,false],pan:[2.4,0xfeca57,16,false],pot:[2.4,0xff7979,18,false],cat:[2.15,0xffffff,16,false],sink:[2.3,0xffffff,18,true],dough:[2.25,0xffeaa7,12,false],blender:[2.4,0x2ed573,18,true],jar:[2.4,0xf9ca24,14,false]};if(fx[id])e.spawnFallFX(0,fx[id][0],0,fx[id][1],fx[id][2],fx[id][3]);}}else{s.fallEndT+=dt;if(id==='toaster'){if(s.fallEndT<.18)p.root.position.y=s.fallCatchY-s.fallEndT*1.1;else{p.root.position.y=s.fallCatchY+Math.sin(Math.min(1,(s.fallEndT-.18)*3.4)*Math.PI)*2.4;p.spin.rotation.z+=dt*20;}}else if(id==='blender'){if(e.fallState.parts.blades)e.fallState.parts.blades.rotation.y+=dt*48;p.spin.rotation.y+=dt*34;const sh=Math.max(.28,1-s.fallEndT*1.4);p.squash.scale.set(1.24,sh*.65,1.24);}else if(id==='poop'){p.root.position.y=s.fallCatchY-Math.min(.28,s.fallEndT*.7);p.squash.scale.lerp(new R.Vec3(1.18,.82,1.18),Math.min(1,dt*12));}else p.root.position.y=s.fallCatchY+Math.max(0,Math.sin(s.fallEndT*15)*Math.exp(-s.fallEndT*6.5)*.36);if(e.fallState.lid){const lc=Math.min(1,s.fallEndT*3.8);e.fallState.lid.rotation.x=s.fallLid*(1-R.smooth5(lc));}if(s.fallEndT>=.64)g.gameOver('fall');}}
@@ -962,7 +924,7 @@ textarea::placeholder{color:#6f8198}
     const min=Math.min(w.obstacles.length?Math.min(...w.obstacles.map(o=>o.z)):0,w.wagons.length?Math.min(...w.wagons.map(v=>v.z-v.length*.5)):0,w.holes.length?Math.min(...w.holes.map(h=>h.z-h.length*.5)):0,w.diners.length?Math.min(...w.diners.map(d=>d.z)):0,-45);if(min>-235)R.obstacles.spawnSegment(min-16);
     if(net.active&&net.rival.alive){net.rival.prevX=r.root.position.x;r.root.position.x+=(net.rival.x-r.root.position.x)*(1-Math.exp(-13*dt));r.root.position.y+=(net.rival.y-r.root.position.y)*Math.min(1,dt*20);g.rollRig(r,r.root.position.x-net.rival.prevX,-step,r.root.position.y>C.APPLE_R+.1);r.shadow.position.set(r.root.position.x,Math.max(0,g.getSupportHeightAt(r.root.position.x,-.4))+.015,-.4);if(net.rival.sliding){r.squash.scale.set(1.34,.52,1.34);r.squash.position.y=(.52-1)*C.APPLE_R;}else{r.squash.scale.set(1,1,1);r.squash.position.y=0;}const now=performance.now();if(now-net.lastSync>50){net.lastSync=now;R.p2p.send({type:'state',x:+p.root.position.x.toFixed(2),y:+p.root.position.y.toFixed(2),sliding:s.sliding,score:Math.floor(s.dist)});}}
   }
-  function animate(now=performance.now()){requestAnimationFrame(animate);fpsAcc+=R.clamp((now-last)/1000,0,.25);last=now;let steps=0;while(fpsAcc>=FPS_STEP&&steps<3){const dt=FPS_STEP;fpsAcc-=dt;steps++;elapsed+=dt;particles(dt);if(s.playing){if(s.crashing)crash(dt);else if(s.falling)fall(dt);else run(dt);}else{p.spin.rotation.y+=dt*1.1;const b=Math.sin(elapsed*3.5)*.025;p.squash.scale.set(1+b,1-b,1+b);p.squash.position.y=-b*C.APPLE_R;}R.actors.updateAppleTrail(dt,s.playing?s.speed:0,s.playing);}if(fpsAcc>=FPS_STEP)fpsAcc=0;if(steps>0)w.renderer.render(w.scene,w.camera);}
+  function animate(now=performance.now()){requestAnimationFrame(animate);const dt=Math.min((now-last)/1000,.05);last=now;elapsed+=dt;particles(dt);if(s.playing){if(s.crashing)crash(dt);else if(s.falling)fall(dt);else run(dt);}else{p.spin.rotation.y+=dt*1.1;const b=Math.sin(elapsed*3.5)*.025;p.squash.scale.set(1+b,1-b,1+b);p.squash.position.y=-b*C.APPLE_R;}R.actors.updateAppleTrail(dt,s.playing?s.speed:0,s.playing);w.renderer.render(w.scene,w.camera);}
   R.loop={animate};
 })();
 
