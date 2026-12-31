@@ -918,7 +918,7 @@ textarea::placeholder{color:#6f8198}
   }
   let ctx = null, master = null, unlocked = false, rollEl = null, rollBroken = false;
   const buffers = {}; // name -> {buf, off}
-  let rollSrc = null, rollGain = null, fallSrc = null, fallGain = null, fallFilter = null, fallFileSrc = null;
+  let rollSrc = null, rollGain = null, fallSrc = null, fallGain = null, fallFilter = null, fallFileSrc = null, fallHiss = null;
   function leadingSilence(buf) { // обрезка падинга в начале файла: звук стартует сразу
     const a = buf.getChannelData(0), b = buf.numberOfChannels > 1 ? buf.getChannelData(1) : a;
     const limit = Math.min(a.length, Math.floor(buf.sampleRate * .5));
@@ -1032,15 +1032,22 @@ textarea::placeholder{color:#6f8198}
         } else if (fallFileSrc) fallFileSrc._gain.gain.setTargetAtTime(0, c.currentTime, .07);
         return;
       }
-      if (!fallSrc) { // генерируемый ветер: шум -> lowpass, частота растёт со скоростью падения
+      if (!fallSrc) { // генерируемый ветер: НЕ ровный гул — highpass срезает «пылесосный» низ, bandpass ползёт за скоростью, сверху шипение
         fallSrc = c.createBufferSource(); fallSrc.buffer = makeNoiseBuffer(c); fallSrc.loop = true;
-        fallFilter = c.createBiquadFilter(); fallFilter.type = 'lowpass'; fallFilter.frequency.value = 500; fallFilter.Q.value = .7;
+        const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 280;
+        fallFilter = c.createBiquadFilter(); fallFilter.type = 'bandpass'; fallFilter.frequency.value = 800; fallFilter.Q.value = .55;
         fallGain = c.createGain(); fallGain.gain.value = 0;
-        fallSrc.connect(fallFilter); fallFilter.connect(fallGain); fallGain.connect(master);
+        fallSrc.connect(hp); hp.connect(fallFilter); fallFilter.connect(fallGain); fallGain.connect(master);
+        const hissF = c.createBiquadFilter(); hissF.type = 'highpass'; hissF.frequency.value = 3800;
+        fallHiss = c.createGain(); fallHiss.gain.value = 0;
+        fallSrc.connect(hissF); hissF.connect(fallHiss); fallHiss.connect(master);
         fallSrc.start();
       }
-      fallGain.gain.setTargetAtTime(target * .5, c.currentTime, .09);
-      fallFilter.frequency.setTargetAtTime(400 + target * 1600, c.currentTime, .12);
+      const tt = c.currentTime, fl = .78 + .22 * Math.sin(tt * 11.3) + .10 * Math.sin(tt * 23.7 + 1.7); // живое дрожание вместо ровного гула
+      fallGain.gain.setTargetAtTime(Math.max(0, target * .5 * fl), tt, .07);
+      fallFilter.frequency.setTargetAtTime(600 + target * 1900, tt, .12);
+      if (fallHiss) fallHiss.gain.setTargetAtTime(Math.max(0, target * .16 * fl), tt, .07);
+      fallSrc.playbackRate.setTargetAtTime(.85 + target * .8, tt, .15);
     } catch (e) { /* тихо */ }
   }
   if (typeof document !== 'undefined' && document.addEventListener) {
