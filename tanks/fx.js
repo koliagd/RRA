@@ -59,16 +59,16 @@ function updateFxSprites(dt) {
 }
 const flashLights = [];
 let flashLightIdx = 0;
-for (let i = 0; i < 3; i++) {
-    const L = new THREE.PointLight(0xffa040, 0, 24, 2);
+for (let i = 0; i < 5; i++) {
+    const L = new THREE.PointLight(0xffa040, 0, 26, 2);
     scene.add(L);
     flashLights.push({ light: L, life: 0, maxLife: 0.14, peak: 0 });
 }
-function pulseFlashLight(pos, peak, color) {
+function pulseFlashLight(pos, peak, color, life) {
     const f = flashLights[flashLightIdx++ % flashLights.length];
     f.light.position.copy(pos);
     if (color != null) f.light.color.set(color);
-    f.peak = peak; f.life = f.maxLife = 0.14; f.light.intensity = peak;
+    f.peak = peak; f.life = f.maxLife = life || 0.14; f.light.intensity = peak;
 }
 function updateFlashLights(dt) {
     flashLights.forEach(f => {
@@ -87,6 +87,7 @@ function spawnMuzzleFlash(pos, dir) {
     spawnFxSprite(pos, { color: new THREE.Color(0xffffff).multiplyScalar(2.2), size: 0.8, life: 0.05, opacity: 0.95 });
     const smokePos = pos.clone().addScaledVector(dir, 0.7); smokePos.y += 0.2;
     spawnFxSprite(smokePos, { color: 0xcfc8bb, size: 0.9, life: 0.55, opacity: 0.32, additive: false, grow: 2.0, vel: dir.clone().multiplyScalar(2.2).add(new THREE.Vector3(0, 1, 0)) });
+    spawnFxSprite(smokePos.clone().add(new THREE.Vector3(0, 0.35, 0)), { color: 0xb9b2a4, size: 1.2, life: 0.9, opacity: 0.22, additive: false, grow: 2.4, vel: dir.clone().multiplyScalar(1.1).add(new THREE.Vector3(0, 1.3, 0)) }); // медленное облачко пара/дыма (в дождь — пар)
     pulseFlashLight(pos, 2.2, 0xffa040);
     shakeForWorldPos(pos, 0.14);
 }
@@ -100,7 +101,21 @@ function spawnExplosion(pos, power) {
         sp.x += (Math.random() - 0.5) * 1.2; sp.z += (Math.random() - 0.5) * 1.2;
         spawnFxSprite(sp, { color: 0x8a7f72, size: 1.4 * power, life: 0.7 + Math.random() * 0.4, opacity: 0.38, additive: false, grow: 2.2, vel: new THREE.Vector3((Math.random() - 0.5) * 3, 1.5 + Math.random() * 2, (Math.random() - 0.5) * 3) });
     }
-    pulseFlashLight(base, 3 * power, 0xff9040);
+    spawnParticles(base, 0xffd27a, Math.round(10 * power), 9); // раскалённые осколки
+    spawnParticles(base, 0x6e6152, Math.round(6 * power), 6); // комья земли
+    spawnFxSprite(base.clone().add(new THREE.Vector3(0, 1.6 * power, 0)), { color: 0x7d7466, size: 1.1 * power, life: 1.1, opacity: 0.3, additive: false, grow: 2.6, vel: new THREE.Vector3(0, 2.2, 0) }); // высокий столб дыма
+    pulseFlashLight(base, 3.4 * power, 0xff9040, 0.3);
     shakeForWorldPos(base, 0.28 * power);
+}
+function spawnImpactSparks(pos, dir) {
+    const d = dir ? dir.clone() : new THREE.Vector3(0, 1, 0);
+    spawnFxSprite(pos, { color: new THREE.Color(0xffc46b).multiplyScalar(2.2), size: 1.1, life: 0.09, opacity: 0.95 });
+    spawnParticles(pos, 0xffb054, 7, 7);
+    const side = new THREE.Vector3(d.z, 0, -d.x);
+    for (let i = 0; i < 3; i++) { // рикошетные искры веером от точки удара
+        const v = d.clone().multiplyScalar(-1.5 - Math.random() * 2).addScaledVector(side, (Math.random() - 0.5) * 4);
+        v.y = 2 + Math.random() * 3;
+        spawnFxSprite(pos, { color: new THREE.Color(0xffd9a0).multiplyScalar(1.8), size: 0.32, life: 0.22, opacity: 0.9, vel: v });
+    }
 }
 function updateFx(dt) { updateFxSprites(dt); updateFlashLights(dt); }

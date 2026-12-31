@@ -100,9 +100,10 @@ const groundMat = new THREE.MeshStandardMaterial({
     bumpMap: fieldMaps.bumpMap,
     bumpScale: 0.24,
     roughnessMap: fieldMaps.roughnessMap,
-    roughness: 0.95,
-    metalness: 0.0,
-    envMapIntensity: 0.55
+    roughness: 0.82, // мокрый грунт блестит в отражениях неба сильнее сухого
+    metalnessMap: fieldMaps.metalnessMap,
+    metalness: 0.35,
+    envMapIntensity: 0.9
 });
 applyAerialPerspective(groundMat);
 const groundMesh = new THREE.Mesh(groundGeo, groundMat);
@@ -123,11 +124,11 @@ const wt = 2.4, wh = 3.2;
 });
 
 // --- ПРОЦЕДУРНЫЕ ДЕРЕВЕНСКИЕ ИЗБУШКИ ---
-const mLog = new THREE.MeshStandardMaterial({ map: woodMaps.map, bumpMap: woodMaps.bumpMap, bumpScale: 0.16, roughness: 0.82, metalness: 0.02, envMapIntensity: 0.75 });
-const mRoof = new THREE.MeshStandardMaterial({ map: roofMaps.map, bumpMap: roofMaps.bumpMap, bumpScale: 0.14, roughnessMap: roofMaps.roughnessMap, roughness: 0.86, metalness: 0.04, envMapIntensity: 0.65 });
-const mBrick = new THREE.MeshStandardMaterial({ color: 0x9e473b, roughness: 0.88, envMapIntensity: 0.6 });
+const mLog = new THREE.MeshStandardMaterial({ map: woodMaps.map, bumpMap: woodMaps.bumpMap, bumpScale: 0.16, roughness: 0.62, metalness: 0.02, envMapIntensity: 1.05 }); // мокрое дерево блестит
+const mRoof = new THREE.MeshStandardMaterial({ map: roofMaps.map, bumpMap: roofMaps.bumpMap, bumpScale: 0.14, roughnessMap: roofMaps.roughnessMap, roughness: 0.7, metalnessMap: roofMaps.metalnessMap, metalness: 0.6, envMapIntensity: 1.1 }); // мокрая крыша отражает небо
+const mBrick = new THREE.MeshStandardMaterial({ color: 0x9e473b, roughness: 0.7, envMapIntensity: 0.9 });
 const mWindow = new THREE.MeshStandardMaterial({ color: 0xffeaa7, emissive: 0xffd369, emissiveIntensity: 1.5, roughness: 0.08, metalness: 0.82, envMapIntensity: 1.5 });
-const mFrame = new THREE.MeshStandardMaterial({ color: 0xf5f6fa, roughness: 0.65, envMapIntensity: 0.7 });
+const mFrame = new THREE.MeshStandardMaterial({ color: 0xf5f6fa, roughness: 0.5, envMapIntensity: 0.95 });
 [mLog, mRoof, mBrick, mWindow, mFrame].forEach(applyAerialPerspective);
 
 function addHut(x, z, w, h, d, rotY = 0) {

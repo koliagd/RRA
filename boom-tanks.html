@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Boom Tanks — танковые бои 3 на 3</title>
-<meta name="description" content="Boom Tanks: танковые бои команда на команду в деревне. Bloom, motion blur, HDR-постобработка, PBR-танки и избушки.">
+<meta name="description" content="Boom Tanks: танковые бои команда на команду в деревне под дождём. Реалистичные PBR-танки трёх вариантов, отражения, молнии, bloom, motion blur и цветокоррекция.">
 <meta name="theme-color" content="#141b25">
 <link rel="stylesheet" href="tanks/tanks.css">
 <script defer src="vendor/three.min.js"></script>
@@ -14,6 +14,7 @@
 <script defer src="tanks/vegetation.js"></script>
 <script defer src="tanks/tank.js"></script>
 <script defer src="tanks/fx.js"></script>
+<script defer src="tanks/weather.js"></script>
 <script defer src="tanks/units.js"></script>
 <script defer src="tanks/input.js"></script>
 <script defer src="tanks/camera.js"></script>
@@ -40,7 +41,7 @@
         </div>
     </div>
     <details id="fx-panel">
-        <summary>✨ Графика · Bloom + Motion Blur</summary>
+        <summary>✨ Графика · Bloom + Motion Blur + Дождь</summary>
         <div class="fx-body">
             <label><input type="checkbox" id="fx-bloom" checked> Bloom</label>
             <label><input type="checkbox" id="fx-motion" checked> Motion Blur</label>

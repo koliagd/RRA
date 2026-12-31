@@ -26,6 +26,7 @@ function animate(now) {
         camShakeAmp *= Math.pow(0.002, dt);
     } else camShakeAmp = 0;
     updateFx(dt);
+    updateWeather(dt); // дождь, лужи, туман, молнии
     skyDome.position.copy(camera.position);
     camera.updateMatrixWorld();
 
@@ -70,12 +71,17 @@ function animate(now) {
     for (let i = shells.length - 1; i >= 0; i--) {
         const s = shells[i]; s.life -= dt; s.vel.y -= s.grav * dt; s.mesh.position.addScaledVector(s.vel, dt);
         s.trailT = (s.trailT || 0) - dt;
-        if (s.trailT <= 0) { s.trailT = 0.016; spawnFxSprite(s.mesh.position, { color: new THREE.Color(0xffb054).multiplyScalar(1.8), size: 0.5, life: 0.16, opacity: 0.75 }); }
+        if (s.trailT <= 0) {
+            s.trailT = 0.016;
+            spawnFxSprite(s.mesh.position, { color: new THREE.Color(0xffb054).multiplyScalar(1.8), size: 0.5, life: 0.16, opacity: 0.75 });
+            s.trailN = (s.trailN || 0) + 1;
+            if (s.trailN % 3 === 0) spawnFxSprite(s.mesh.position, { color: 0x9a938a, size: 0.55, life: 0.5, opacity: 0.3, additive: false, grow: 1.8, vel: new THREE.Vector3(0, 0.6, 0) }); // дымный след снаряда
+        }
         let hitAny = s.mesh.position.y <= getGroundY(s.mesh.position.x, s.mesh.position.z) + 0.1 || Math.abs(s.mesh.position.x) > ARENA/2 || Math.abs(s.mesh.position.z) > ARENA/2;
         if (!hitAny) for (let o of obstacles) if (s.mesh.position.y <= o.h && Math.abs(s.mesh.position.x - o.x) <= o.hw + 0.15 && Math.abs(s.mesh.position.z - o.z) <= o.hd + 0.15) { hitAny = true; break; }
         if (!hitAny) for (let b of blocks) if (s.mesh.position.distanceTo(b.mesh.position) < b.size * 0.85) { b.vel.addScaledVector(s.vel, 0.3); b.vel.y += 3.5; b.angVel.set((Math.random()-.5)*9,(Math.random()-.5)*9,(Math.random()-.5)*9); hitAny = true; break; }
         if (!hitAny) for (let t of alive) if (t !== s.owner && t.team !== s.owner.team && s.mesh.position.distanceTo(t.pos) < 1.75) { t.damage(s.dmg, s.owner); t.vel.addScaledVector(s.vel, 0.12); t.rollVel += (Math.random()-.5)*3; hitAny = true; break; }
-        if (hitAny || s.life <= 0) { if (hitAny) spawnExplosion(s.mesh.position, 0.7); spawnParticles(s.mesh.position, 0xff9f1a, 8, 5); scene.remove(s.mesh); shells.splice(i, 1); }
+        if (hitAny || s.life <= 0) { if (hitAny) { spawnImpactSparks(s.mesh.position, s.vel); spawnExplosion(s.mesh.position, 0.7); } spawnParticles(s.mesh.position, 0xff9f1a, 8, 5); scene.remove(s.mesh); shells.splice(i, 1); }
     }
 
     for (let i = particles.length - 1; i >= 0; i--) {

@@ -198,8 +198,13 @@ const finalMat = fsMaterial({
         }
 
         float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-        col = mix(vec3(luma), col, 1.07);
+        col = mix(vec3(luma), col, 1.03);
         col = toDisplay(col);
+        // Цветокоррекция дождливого дня: холодные синеватые тени, тёплые света, мягкий контраст
+        float lum2 = dot(col, vec3(0.2126, 0.7152, 0.0722));
+        col *= mix(vec3(0.93, 1.0, 1.1), vec3(1.07, 1.0, 0.9), smoothstep(0.08, 0.92, lum2));
+        col = mix(col, smoothstep(vec3(0.0), vec3(1.0), col), 0.22);
+        col = clamp(col, 0.0, 1.0);
         float d = length(vUv - 0.5);
         col *= 1.0 - 0.3 * smoothstep(0.45, 0.95, d);
         gl_FragColor = vec4(col, 1.0);
