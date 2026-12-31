@@ -1,4 +1,4 @@
-// Boom Tanks — боты: поиск цели, укрытия, уклонения.
+// Boom Tanks — боты: дуэли 1 на 1, укрытия, уклонения.
 // Классические скрипты с общей областью видимости: порядок тегов в boom-tanks.html важен, не переставлять.
 const aiRay = new THREE.Raycaster();
 const obsMeshes = obstacles.map(o => o.mesh);
@@ -15,19 +15,59 @@ function hasLineOfSight(fromPos, toPos) {
     return aiRay.intersectObjects(obsMeshes, true).length === 0;
 }
 
+// --- Дуэли 1 на 1: у каждого танка ровно один противник, и наоборот ---
+// Раньше каждый бот сам выбирал «лучшую» цель по близости/видимости, поэтому
+// все вражеские боты независимо сходились на игроке. Теперь танки разбиваются
+// на взаимные пары (симметрично: противник участника — тоже он), и бот ведёт
+// огонь только по своему парному противнику, пока тот жив.
+const duelOpponent = new Map();
+
+function clearBrokenDuels() {
+    for (const [tank, foe] of [...duelOpponent]) {
+        if (!tank.alive || !foe.alive || duelOpponent.get(foe) !== tank) duelOpponent.delete(tank);
+    }
+}
+
+function clearDuelPairs() { duelOpponent.clear(); }
+
+function getDuelOpponent(bot, foes) {
+    clearBrokenDuels();
+    const current = duelOpponent.get(bot);
+    if (current && current.alive) return current;
+
+    let best = null, bestScore = -Infinity;
+    for (let f of foes) {
+        if (!f.alive || duelOpponent.has(f)) continue; // занят в паре с кем-то ещё
+        const d = bot.pos.distanceTo(f.pos);
+        const score = -d + (hasLineOfSight(bot.pos, f.pos) ? 45 : 0);
+        if (score > bestScore) { bestScore = score; best = f; }
+    }
+    if (best) {
+        duelOpponent.set(bot, best);
+        duelOpponent.set(best, bot); // пара взаимна: у противника тот же участник
+        return best;
+    }
+    // Свободных противников не осталось (эндгейм: кто-то уже погиб) —
+    // тогда ближайший живой, иначе матч встанет. Пара при этом не ломается:
+    // его настоящий дуэль-защитник остаётся у своего противника.
+    bestScore = Infinity;
+    for (let f of foes) {
+        if (!f.alive) continue;
+        const d = bot.pos.distanceTo(f.pos);
+        if (d < bestScore) { bestScore = d; best = f; }
+    }
+    return best;
+}
+
 function updateBot(bot, dt) {
     if (!bot.alive) return;
     const foes = bot.team === 'ally' ? enemies : allies;
     const friends = bot.team === 'ally' ? allies : enemies;
 
-    let bestTarget = null, bestScore = -Infinity, bestDist = Infinity, canSeeTarget = false;
-    for (let f of foes) {
-        if (!f.alive) continue;
-        const d = bot.pos.distanceTo(f.pos);
-        const visible = hasLineOfSight(bot.pos, f.pos);
-        let score = -d + (visible ? 45 : 0) + (f.specs.hp - f.hp) * 0.45;
-        if (score > bestScore) { bestScore = score; bestTarget = f; bestDist = d; canSeeTarget = visible; }
-    }
+    // Только свой дуэльный противник — никаких «все на одного».
+    const bestTarget = getDuelOpponent(bot, foes);
+    const bestDist = bestTarget ? bot.pos.distanceTo(bestTarget.pos) : Infinity;
+    const canSeeTarget = bestTarget ? hasLineOfSight(bot.pos, bestTarget.pos) : false;
 
     if (bot.vel.length() < 1.2 && bot.reverseTimer <= 0) {
         bot.stuckTimer += dt;
