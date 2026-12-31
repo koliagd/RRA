@@ -116,7 +116,7 @@
     for (let i = 0; i < F; i++) { const t = i / F, idx = len - F + i; d[idx] = d[idx] * (1 - t) + d[i] * t; }
     return buf;
   }
-  function setFall(level) { // уровень падения 0..1: громкость/яркость свиста воздуха по скорости снижения
+  function setFall(level, whistle) { // уровень падения 0..1; whistle=true — свал за стол: нарастающий свист вместо гула
     const target = Math.max(0, Math.min(1, level || 0));
     if (!hasAudio || !unlocked) return;
     const c = ensureCtx();
@@ -138,22 +138,29 @@
         } else if (fallFileSrc) fallFileSrc._gain.gain.setTargetAtTime(0, c.currentTime, .07);
         return;
       }
-      if (!fallSrc) { // генерируемый ветер: НЕ ровный гул — highpass срезает «пылесосный» низ, bandpass ползёт за скоростью, сверху шипение
+      if (!fallSrc) { // два генератора на одном шуме: A — прежний lowpass (обычное падение в игре); B — свист для свала за стол
         fallSrc = c.createBufferSource(); fallSrc.buffer = makeNoiseBuffer(c); fallSrc.loop = true;
-        const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 280;
-        fallFilter = c.createBiquadFilter(); fallFilter.type = 'bandpass'; fallFilter.frequency.value = 800; fallFilter.Q.value = .55;
+        fallFilter = c.createBiquadFilter(); fallFilter.type = 'lowpass'; fallFilter.frequency.value = 500; fallFilter.Q.value = .7;
         fallGain = c.createGain(); fallGain.gain.value = 0;
-        fallSrc.connect(hp); hp.connect(fallFilter); fallFilter.connect(fallGain); fallGain.connect(master);
-        const hissF = c.createBiquadFilter(); hissF.type = 'highpass'; hissF.frequency.value = 3800;
+        fallSrc.connect(fallFilter); fallFilter.connect(fallGain); fallGain.connect(master);
+        const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 700; bp.Q.value = 1.8;
         fallHiss = c.createGain(); fallHiss.gain.value = 0;
-        fallSrc.connect(hissF); hissF.connect(fallHiss); fallHiss.connect(master);
+        fallSrc.connect(bp); bp.connect(fallHiss); fallHiss.connect(master);
+        fallSrc._bp = bp;
         fallSrc.start();
       }
-      const tt = c.currentTime, fl = .78 + .22 * Math.sin(tt * 11.3) + .10 * Math.sin(tt * 23.7 + 1.7); // живое дрожание вместо ровного гула
-      fallGain.gain.setTargetAtTime(Math.max(0, target * .5 * fl), tt, .07);
-      fallFilter.frequency.setTargetAtTime(600 + target * 1900, tt, .12);
-      if (fallHiss) fallHiss.gain.setTargetAtTime(Math.max(0, target * .16 * fl), tt, .07);
-      fallSrc.playbackRate.setTargetAtTime(.85 + target * .8, tt, .15);
+      const tt = c.currentTime;
+      if (whistle) { // за стол: частота свиста растёт с разгоном падения, ровного гула нет
+        fallGain.gain.setTargetAtTime(0, tt, .08);
+        fallHiss.gain.setTargetAtTime(target * .4, tt, .09);
+        fallSrc._bp.frequency.setTargetAtTime(500 + target * 2600, tt, .15);
+        fallSrc.playbackRate.setTargetAtTime(.8 + target * .7, tt, .15);
+      } else { // обычное падение в игре — прежний звук (lowpass)
+        fallGain.gain.setTargetAtTime(target * .5, tt, .09);
+        fallFilter.frequency.setTargetAtTime(400 + target * 1600, tt, .12);
+        if (fallHiss) fallHiss.gain.setTargetAtTime(0, tt, .08);
+        fallSrc.playbackRate.setTargetAtTime(1, tt, .2);
+      }
     } catch (e) { /* тихо */ }
   }
   if (typeof document !== 'undefined' && document.addEventListener) {
