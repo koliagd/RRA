@@ -37,7 +37,7 @@
       canvas.addEventListener('webglcontextrestored',()=>{this.fx=undefined;R.showToast('Графика восстановлена');});
     }
     initFX(){
-      // Постобработка (bloom + сильный motion blur) из js/postfx.js; ?fx=off — прямой рендер.
+      // Постобработка (motion blur со шлейфом копий, без bloom) из js/postfx.js; ?fx=off — прямой рендер.
       try{
         const off=new URLSearchParams(window.location.search).get('fx')==='off';
         if(off||!R.PostFX)throw new Error('postfx off');

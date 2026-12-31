@@ -48,7 +48,7 @@
   function MaterialFactory(options={}){const {kind,accent,...rest}=options;if(rest.map)rest.color=0xffffff;return new THREE.MeshStandardMaterial(rest);}
   const MStd=(color,roughness=.5,metalness=0,extra={})=>R.useThree?new THREE.MeshStandardMaterial(standardOptions(color,roughness,metalness,extra)):new Material({color,roughness,metalness,...extra});
   const MBsc=(color,extra={})=>R.useThree?new THREE.MeshBasicMaterial({color,...extra}):new Material({color,basic:true,...extra});
-  const addB=(group,geometry,material,x=0,y=0,z=0,rx=0,ry=0,rz=0)=>{const mesh=new R.Mesh(geometry,material);mesh.position.set(x,y,z);mesh.rotation.set(rx,ry,rz);group.add(mesh);return mesh;};
+  const addB=(group,geometry,material,x=0,y=0,z=0,rx=0,ry=0,rz=0)=>{const mesh=new R.Mesh(geometry,material);mesh.position.set(x,y,z);mesh.rotation.set(rx,ry,rz);if(material&&material.isMeshStandardMaterial&&!material.transparent){mesh.castShadow=true;mesh.receiveShadow=true;}group.add(mesh);return mesh;};
   const makeTex=(w,h,fn,rx=1,ry=1)=>{const c=document.createElement('canvas');c.width=w;c.height=h;fn(c.getContext('2d'),w,h);if(R.useThree){const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);return t;}const t=new CanvasTexture(c);t.repeat.set(rx,ry,1);return t;};
   Object.assign(R,{Vec3,Quaternion,Object3D,Group,Mesh,Scene,PerspectiveCamera,Material,CanvasTexture,MStd,MBsc,addB,makeTex,transform,DoubleSide:2});
   if(R.useThree)Object.assign(R,{Vec3:THREE.Vector3,Quaternion:THREE.Quaternion,Object3D:THREE.Object3D,Group:THREE.Group,Mesh:THREE.Mesh,Scene:THREE.Scene,PerspectiveCamera:THREE.PerspectiveCamera,Material:MaterialFactory,CanvasTexture:THREE.CanvasTexture,DoubleSide:THREE.DoubleSide});

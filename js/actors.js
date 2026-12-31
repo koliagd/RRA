@@ -12,7 +12,7 @@
     add(spin,new R.ConeGeometry(.11,.1,5),new R.Material({...opts,color:0x3d2312}),0,-.63,0,Math.PI);
     add(spin,new R.CylinderGeometry(.04,.072,.4,10),new R.Material({...opts,color:0x4b2e16,roughness:.75}),.04,.72,0,0,0,-.24);
     const leaf=new R.Group();leaf.position.set(.06,.74,.02);const leafTex=R.makeTex(64,64,ctx=>{ctx.fillStyle='#2ecc71';ctx.fillRect(0,0,64,64);ctx.strokeStyle='#a3cb38';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,32);ctx.lineTo(64,32);ctx.stroke();});const leafGeo=new R.SphereGeometry(.25,12,10);leafGeo.scale(1.55,.14,.76);const leafMesh=add(leaf,leafGeo,new R.Material({...opts,map:leafTex,roughness:.35,color:0x2ecc71}),.22,.05,.04,.15,.2,.34);spin.add(leaf);
-    const shadowGeo=new R.CircleGeometry(.76,22);shadowGeo.rotateX(-Math.PI/2);const shadow=add(scene,shadowGeo,B(0x1a0d05,{transparent:true,opacity:ghost ? .18 : .38,side:R.DoubleSide,depthWrite:false}),0,.015,0);shadow.renderOrder=1;
+    const shadowGeo=new R.CircleGeometry(.9,22);shadowGeo.rotateX(-Math.PI/2);const shadow=add(scene,shadowGeo,B(0x1a0d05,{transparent:true,opacity:ghost ? .28 : .55,side:R.DoubleSide,depthWrite:false}),0,.015,0);shadow.renderOrder=1;
     function setSkin(skin){body.material.map=makeTexture(skin.main,skin.accent);body.material.accent=skin.accent;if(R.useThree){body.material.color.set(0xffffff);body.material.needsUpdate=true;leafMesh.material.color.set(skin.leaf);}else{body.material.color=skin.main;leafMesh.material.color=skin.leaf;}}
     return{root,squash,spin,leaf,shadow,setSkin};
   }
