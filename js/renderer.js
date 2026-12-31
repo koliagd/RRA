@@ -42,6 +42,7 @@
         const off=new URLSearchParams(window.location.search).get('fx')==='off';
         if(off||!R.PostFX)throw new Error('postfx off');
         this.fx=new R.PostFX(this.renderer);
+        if(!this.fx.hdr)throw new Error('no HDR render targets');
         this.renderer.toneMapping=THREE.NoToneMapping; // ACES теперь в финальном шейдере
         this.renderer.outputEncoding=THREE.LinearEncoding;
       }catch(e){
