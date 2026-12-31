@@ -1,7 +1,8 @@
 // Boom Tanks — главный цикл animate().
 // Классические скрипты с общей областью видимости: порядок тегов в boom-tanks.html важен, не переставлять.
 let last = performance.now();
-const ray = new THREE.Raycaster(), reticleNDC = new THREE.Vector2(0, 0.14);
+const ray = new THREE.Raycaster(), reticleNDC = new THREE.Vector2(0, 0); // прицел строго в центре экрана
+const reticleEl = document.getElementById('reticle');
 
 function animate(now) {
     requestAnimationFrame(animate);
@@ -11,7 +12,7 @@ function animate(now) {
     let steer = (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) - (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
 
 
-    // Камера: плавный орбитальный риг (tanks/camera.js) вместо жёсткой привязки.
+    // Камера: простая схема из tanks/camera.js (позади танка / из дула в снайперском режиме).
     const active = player.alive ? player : (allies.find(a => a.alive) || player);
     cameraRig.update(dt, active);
     updateShadowFollow(active.pos.x, active.pos.z);
@@ -36,16 +37,7 @@ function animate(now) {
     player.update(dt, thr, steer, aimPt);
 
     document.getElementById('reload-bar').style.width = (player.cd <= 0 ? 100 : ((player.specs.reload - player.cd) / player.specs.reload) * 100) + '%';
-    gunCircle.classList.toggle('reloading', player.cd > 0);
-
-    if (player.alive) {
-        player.root.updateMatrixWorld();
-        const mzl = new THREE.Vector3(0,0,2.28), br = new THREE.Vector3(0,0,0);
-        player.barrel.localToWorld(mzl); player.barrel.localToWorld(br);
-        const proj = mzl.clone().addScaledVector(new THREE.Vector3().subVectors(mzl, br).normalize(), 120).project(camera);
-        gunCircle.style.left = (proj.x * 0.5 + 0.5) * container.clientWidth + 'px';
-        gunCircle.style.top = (-proj.y * 0.5 + 0.5) * container.clientHeight + 'px';
-    }
+    reticleEl.classList.toggle('reloading', player.cd > 0); // кольцо прицела краснеет на перезарядке
 
     allies.forEach(a => { if (!a.isPlayer) updateBot(a, dt); });
     enemies.forEach(e => updateBot(e, dt));

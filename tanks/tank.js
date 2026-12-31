@@ -1,7 +1,10 @@
 // Boom Tanks — модель танка и класс Tank.
 // Классические скрипты с общей областью видимости: порядок тегов в boom-tanks.html важен, не переставлять.
-const BOT_SPECS = { hp: 100, dmg: 25, reload: 1.65, force: 19.5, maxSpd: 10.5, turn: 1.85, turret: 2.6, shellSpd: 78, shellGrav: 5.5, shellLife: 3.6 };
-const PLAYER_SPECS = { hp: 120, dmg: 28, reload: 1.5, force: 21.2, maxSpd: 11.4, turn: 2.0, turret: 2.85, shellSpd: 82, shellGrav: 5.2, shellLife: 3.6 };
+// Темп боя: перезарядка длиннее, снаряды медленнее и легче по урону, башни поворачиваются
+// спокойнее — перестрелки тянутся дольше и дают время уклониться. Ходовые качества
+// (force/maxSpd/turn) специально не трогаем: медленнее стал геймплей, а не танки.
+const BOT_SPECS = { hp: 100, dmg: 20, reload: 2.25, force: 19.5, maxSpd: 10.5, turn: 1.85, turret: 1.9, shellSpd: 62, shellGrav: 4.4, shellLife: 3.6 };
+const PLAYER_SPECS = { hp: 120, dmg: 24, reload: 1.85, force: 21.2, maxSpd: 11.4, turn: 2.0, turret: 2.3, shellSpd: 66, shellGrav: 4.2, shellLife: 3.6 };
 const wheelOffsets = [new THREE.Vector3(-1.05,0,1.35), new THREE.Vector3(1.05,0,1.35), new THREE.Vector3(-1.05,0,-1.35), new THREE.Vector3(1.05,0,-1.35)];
 
 // --- ГРЯЗНАЯ МАТОВАЯ PBR-МОДЕЛЬ ТАНКА ---
