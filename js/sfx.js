@@ -4,7 +4,7 @@
   // Звук — реальные файлы пользователя в audio/ (список, длительности, где брать: audio/README.md).
   // Файлов может не быть — тогда просто тихо: никаких синтезированных «бипов» браузера.
   const FILES = {
-    click: 'audio/click.mp3',
+    click: 'audio/click.wav', // пользовательский файл в wav — так и играем
     jump: 'audio/jump.mp3',
     whoosh: 'audio/whoosh.mp3',
     swoosh: 'audio/swoosh.mp3',
