@@ -238,22 +238,30 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 vec2 cell = fract(wp.xz * 1.4 + vec2(uTime * 0.13, uTime * 0.09)) - 0.5;
                 float ring = sin(length(cell) * 28.0 - uTime * 7.0) * 0.5 + 0.5;
                 ripple += vec2(ring - 0.5) * 0.45;
+                vec2 ripple2 = vec2(
+                    sin(dot(wp.xz, vec2(2.3, 1.1)) + uTime * 1.7) + sin(dot(wp.xz, vec2(-0.8, 2.9)) - uTime * 1.3),
+                    sin(dot(wp.xz, vec2(1.2, -2.6)) - uTime * 1.5) + sin(dot(wp.xz, vec2(3.1, 0.7)) + uTime * 1.1));
+                ripple += ripple2 * 0.40;
                 vec4 proj = vProj;
-                proj.xy += ripple * 0.0022 * proj.w;
+                proj.xy += ripple * 0.0026 * proj.w;
                 vec2 ruv = clamp(proj.xy / max(proj.w, 0.0001), 0.002, 0.998);
                 vec3 refl = texture2D(tReflect, ruv).rgb;
+                float rl = dot(refl, vec3(0.299, 0.587, 0.114));
+                refl = mix(vec3(rl), refl, 0.72) * vec3(1.03, 0.99, 0.92); // меньше синевы неба, теплее
                 vec3 V = normalize(cameraPosition - wp);
                 float fres = pow(1.0 - max(V.y, 0.0), 3.0);
-                float reflective = clamp(uBaseRefl + (0.78 - uBaseRefl) * fres, 0.0, 0.78); // зеркальность ограничена сверху: без «озера» на всю карту
-                vec3 deep = vec3(0.030, 0.045, 0.040);
+                float reflective = clamp(uBaseRefl + (0.95 - uBaseRefl) * fres, 0.0, 0.95);
+                vec3 deep = vec3(0.052, 0.044, 0.033);
+                float patch = sin(wp.x * 0.55 + sin(wp.z * 0.40) * 1.7) * sin(wp.z * 0.50 + sin(wp.x * 0.35) * 1.3);
+                deep *= 0.86 + 0.20 * patch; // пятна светлее/темнее: поверхность не монотонная
                 float alpha = 0.82;
                 if (uEdgeFade > 0.5) {
                     float d = length(vUv - 0.5) * 2.0;
-                    float ef = smoothstep(1.0, 0.68, d);
+                    float ef = smoothstep(1.08, 0.78, d); // край неровной геометрии лужи
                     alpha *= ef;
                     deep *= mix(0.55, 1.0, ef); // тёмная мокрая кромка
                 }
-                vec3 col = mix(deep, refl * 0.55, reflective);
+                vec3 col = mix(deep, refl * 0.85, reflective);
                 float dist = length(cameraPosition - wp);
                 float fogF = 1.0 - exp(-0.0052 * 0.0052 * dist * dist);
                 col = mix(col, uFogColor, clamp(fogF, 0.0, 1.0));
@@ -271,7 +279,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
 // Лужи: плоские места без склона и выше пруда, тот же материал с мягкой кромкой.
 const puddleGroup = new THREE.Group();
 scene.add(puddleGroup);
-const mPuddle = makeWaterMaterial(0.30, 1);
+const mPuddle = makeWaterMaterial(0.42, 1);
 for (let i = 0; i < 26; i++) {
     let x = 0, z = 0, y = 0, rad = 2, sy = 0.8, ok = false;
     for (let tr = 0; tr < 8 && !ok; tr++) {
@@ -288,7 +296,25 @@ for (let i = 0; i < 26; i++) {
             }
         }
     }
-    const p = new THREE.Mesh(new THREE.CircleGeometry(rad, 26), mPuddle);
+    const pg = new THREE.CircleGeometry(rad, 26);
+    {
+        const seed = Math.random() * 100;
+        const pa = pg.attributes.position;
+        for (let vi = 0; vi < pa.count; vi++) {
+            const vx = pa.getX(vi), vy = pa.getY(vi);
+            const rr = Math.hypot(vx, vy);
+            if (rr > rad * 0.05) {
+                const ang = Math.atan2(vy, vx);
+                const nn = 0.78 + 0.22 * Math.sin(ang * 3 + seed) + 0.13 * Math.sin(ang * 5 + seed * 1.7) + 0.08 * Math.sin(ang * 9 + seed * 2.3);
+                const nr = rr * Math.max(0.55, Math.min(1.3, nn));
+                pa.setXY(vi, Math.cos(ang) * nr, Math.sin(ang) * nr);
+            }
+        }
+        const uvA = pg.attributes.uv;
+        for (let vi = 0; vi < pa.count; vi++) uvA.setXY(vi, pa.getX(vi) / (rad * 2) + 0.5, pa.getY(vi) / (rad * 2) + 0.5);
+        pa.needsUpdate = true; uvA.needsUpdate = true;
+    }
+    const p = new THREE.Mesh(pg, mPuddle);
     p.rotation.x = -Math.PI / 2;
     p.rotation.z = Math.random() * Math.PI;
     p.scale.set(1, sy, 1);
