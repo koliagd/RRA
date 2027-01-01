@@ -231,7 +231,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
         uniforms: {
             tReflect: waterShared.tReflect, uTexMatrix: waterShared.uTexMatrix, uTime: waterShared.uTime, uPlaneY: waterShared.uPlaneY, uTanks: waterShared.uTanks,
             uBaseRefl: { value: baseRefl }, uEdgeFade: { value: edgeFade }, uWaveAmp: { value: edgeFade > 1.5 ? 0.08 : 0.0 }, // шаг 1: только река, только ambient-зыбь
-            uFogColor: { value: new THREE.Color(0x9db2c2) }
+            uFogColor: { value: new THREE.Color(0x8a7a66) }
         },
         vertexShader: `
             uniform mat4 uTexMatrix;
@@ -367,7 +367,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                             * smoothstep(-0.02, 0.10, rawUv.y) * (1.0 - smoothstep(0.90, 1.02, rawUv.y));
                 if (proj.w <= 0.0) edgeF = 0.0;
                 vec3 Rr = normalize(vec3(-V.x, abs(V.y), -V.z));
-                vec3 skyFallback = mix(vec3(0.47, 0.53, 0.58), vec3(0.23, 0.29, 0.35), pow(clamp(Rr.y, 0.0, 1.0), 0.55));
+                vec3 skyFallback = mix(vec3(0.52, 0.42, 0.32), vec3(0.15, 0.18, 0.28), pow(clamp(Rr.y, 0.0, 1.0), 0.55)); // вечернее небо в отражении
                 refl = mix(skyFallback, refl, edgeF);
                 refl *= clamp(0.84 + waveN * 0.34 + grad.x * 0.30 + grad.y * 0.20, 0.45, 1.55); // блики по склонам волн — контрастнее
                 float fres = pow(1.0 - max(V.y, 0.0), 3.0);
@@ -470,7 +470,7 @@ for (const pd of puddleData) {
 
 // Речка: лента воды по руслу. Уровень — дно осевой линии + 0.55 м, края уходят под берега.
 const riverMesh = (() => {
-    const SEG = 90, ACROSS = 6, HW = 8.5; // шаг 2: ACROSS 2→6 — вершины внутри ленты для реакции на танки; вдоль — как было
+    const SEG = 260, ACROSS = 14, HW = 8.5; // шаг 3: сетка плотнее (0.69×1.21 м) — волна и валы танков сэмплируются без алиасинга
     const pos = [], uv = [], idx = [];
     for (let i = 0; i <= SEG; i++) {
         const x = -90 + 180 * i / SEG;

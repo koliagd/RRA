@@ -161,10 +161,10 @@ scene.add(cloudGroup);
     // Солнце: аддитивный спрайт в направлении диска неба (значение цвета >1,
     // чтобы bloom давал настоящий ореол, а не плоский белый круг).
     const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: cloudTex, transparent: true, depthWrite: false, opacity: 0.3,
-        color: new THREE.Color(1.5, 1.18, 0.72), blending: THREE.AdditiveBlending
+        map: cloudTex, transparent: true, depthWrite: false, opacity: 0.55,
+        color: new THREE.Color(1.9, 1.05, 0.45), blending: THREE.AdditiveBlending // закат: оранжевое гало
     }));
     sunSprite.position.copy(sunDir).multiplyScalar(385);
-    sunSprite.scale.set(80, 80, 1); // пасмурно: солнце — тусклое пятно, а не прожектор на полкадра
+    sunSprite.scale.set(115, 115, 1); // вечер: большое тёплое пятно низкого солнца
     skyDome.add(sunSprite);
 }
