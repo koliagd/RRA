@@ -254,13 +254,17 @@ function stampTracks(t) { // отпечаток под обе гусеницы �
     const off = t.hitHalf ? Math.max(.6, t.hitHalf.x - .35) : .95;
     for (const s of [-1, 1]) {
         if (trackPatches.length >= 700) { const old = trackPatches.shift(); scene.remove(old.mesh); old.mesh.material.dispose(); }
-        const mat = new THREE.MeshBasicMaterial({ color: 0x2b241c, transparent: true, opacity: .38, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-        const m = new THREE.Mesh(trackGeo, mat);
+        const gy = getGroundY(t.pos.x + right.x * s * off - fwd.x * 1.2, t.pos.z + right.z * s * off - fwd.z * 1.2);
         const p = t.pos.clone().addScaledVector(right, s * off).addScaledVector(fwd, -1.2);
-        p.y = getGroundY(p.x, p.z) + .04;
+        const wy2 = riverWaterY(p.x, p.z);
+        const inRiver = wy2 - gy > 0.08; // в реке след — на поверхности воды (вспенившийся грунт), не серые прямоугольники на дне
+        const baseOp = inRiver ? .24 : .38;
+        const mat = new THREE.MeshBasicMaterial({ color: inRiver ? 0x3a352b : 0x2b241c, transparent: true, opacity: baseOp, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+        const m = new THREE.Mesh(trackGeo, mat);
+        p.y = inRiver ? wy2 + .03 : gy + .04;
         m.position.copy(p); m.rotation.y = t.yaw; m.renderOrder = 1;
         scene.add(m);
-        trackPatches.push({ mesh: m, life: 0, maxLife: 26 });
+        trackPatches.push({ mesh: m, life: 0, maxLife: 26, base: baseOp });
     }
 }
 function updateTracks(dt) {
@@ -297,14 +301,14 @@ function updateTracks(dt) {
                 const f3 = new THREE.Vector3(Math.sin(t.yaw), 0, Math.cos(t.yaw));
                 const r3 = new THREE.Vector3(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
                 const hullHalf = t.hitHalf ? Math.max(1.3, t.hitHalf.x + .35) : 1.6;
-                const spray = (pp, vel, size, op, life) => spawnFxSprite(pp, { map: dropletTex || undefined, color: 0xf2f8fa, size, life, opacity: op, additive: false, grow: .5, gravY: -9, vel });
+                const spray = (pp, vel, size, op, life) => spawnFxSprite(pp, { map: dropletTex || undefined, color: 0xf2f8fa, size, life, opacity: op, additive: false, grow: .8, gravY: -9, vel });
                 if (inWater && !t._inWater) { // въехали в воду — всплеск каплями
                     t._inWater = true; t._wadeAcc = 0; t._idleSplashAcc = 0;
                     for (let k = 0; k < 12; k++) {
                         const side3 = k % 2 ? 1 : -1;
                         const pp = t.pos.clone().addScaledVector(f3, -2 + Math.random() * 4).addScaledVector(r3, side3 * (hullHalf + .15));
-                        pp.y = wy + 0.15;
-                        spray(pp, r3.clone().multiplyScalar(side3 * (1.2 + Math.random() * 1.6)).addScaledVector(f3, (Math.random() - .4) * 1.2).add(new THREE.Vector3(0, 1.9 + Math.random() * 1.5, 0)), .4 + Math.random() * .35, .9, .4 + Math.random() * .2);
+                        pp.y = wy + 0.1;
+                        spray(pp, r3.clone().multiplyScalar(side3 * (1.2 + Math.random() * 1.6)).addScaledVector(f3, (Math.random() - .4) * 1.2).add(new THREE.Vector3(0, 2 + Math.random() * 1.6, 0)), .5 + Math.random() * .4, .95, .45 + Math.random() * .25);
                     }
                 }
                 if (!inWater) { t._inWater = false; t._wadeAcc = 0; t._idleSplashAcc = 0; }
@@ -316,19 +320,19 @@ function updateTracks(dt) {
                         for (const side3 of [-1, 1]) {
                             if (Math.random() < .25) continue;
                             const pp = t.pos.clone().addScaledVector(f3, -2.1 + Math.random() * 4.2).addScaledVector(r3, side3 * (hullHalf + .1 + Math.random() * .3));
-                            pp.y = wy + 0.16;
-                            spray(pp, r3.clone().multiplyScalar(side3 * (1.1 + Math.random() * 1.4 + sn3 * 1.2)).addScaledVector(f3, -.4 - Math.random() * .6).add(new THREE.Vector3(0, 1.5 + Math.random() * 1.4 + sn3 * .8, 0)), .32 + Math.random() * .35 + sn3 * .2, .85, .35 + Math.random() * .2);
+                            pp.y = wy + 0.1;
+                            spray(pp, r3.clone().multiplyScalar(side3 * (1.1 + Math.random() * 1.4 + sn3 * 1.2)).addScaledVector(f3, -.4 - Math.random() * .6).add(new THREE.Vector3(0, 1.7 + Math.random() * 1.6 + sn3 * .9, 0)), .42 + Math.random() * .4 + sn3 * .25, .95, .4 + Math.random() * .25);
                         }
                         if (Math.random() < .7) { // носовая волна
                             const sb = Math.random() < .5 ? -1 : 1;
                             const pb = t.pos.clone().addScaledVector(f3, 2.0 + Math.random() * .7).addScaledVector(r3, sb * (.3 + Math.random() * .7));
                             pb.y = wy + 0.1;
-                            spray(pb, f3.clone().multiplyScalar(.9 + Math.random() * .8).addScaledVector(r3, sb * (1 + Math.random())).add(new THREE.Vector3(0, .6 + Math.random() * .6, 0)), .4 + Math.random() * .3, .7, .35 + Math.random() * .15);
+                            spray(pb, f3.clone().multiplyScalar(.9 + Math.random() * .8).addScaledVector(r3, sb * (1 + Math.random())).add(new THREE.Vector3(0, .7 + Math.random() * .7, 0)), .5 + Math.random() * .35, .85, .4 + Math.random() * .2);
                         }
                         if (Math.random() < .8) { // пена за кормой — небольшая и прозрачная
-                            const pw = t.pos.clone().addScaledVector(f3, -2.6 - Math.random() * 1.3).addScaledVector(r3, (Math.random() - .5) * 1.6);
-                            pw.y = wy + 0.06;
-                            spawnFxSprite(pw, { color: 0xe8f2ee, size: .5 + Math.random() * .4, life: .55 + Math.random() * .3, opacity: .3, additive: false, grow: 1.4, vel: f3.clone().multiplyScalar(-.5).add(new THREE.Vector3(0, .12, 0)) });
+                            const pw = t.pos.clone().addScaledVector(f3, -2.35 - Math.random() * .8).addScaledVector(r3, (Math.random() - .5) * 1.5);
+                            pw.y = wy + 0.05;
+                            spawnFxSprite(pw, { color: 0xe8f2ee, size: .55 + Math.random() * .45, life: .6 + Math.random() * .35, opacity: .38, additive: false, grow: 1.6, vel: f3.clone().multiplyScalar(-.5).add(new THREE.Vector3(0, .12, 0)) });
                         }
                     }
                 } else { // стоит в воде: изредка капли у бортов
@@ -337,8 +341,8 @@ function updateTracks(dt) {
                         t._idleSplashAcc = 0;
                         const side3 = Math.random() < .5 ? -1 : 1;
                         const pp = t.pos.clone().addScaledVector(f3, -1.8 + Math.random() * 3.6).addScaledVector(r3, side3 * (hullHalf + .12));
-                        pp.y = wy + 0.12;
-                        spray(pp, r3.clone().multiplyScalar(side3 * (1 + Math.random())).add(new THREE.Vector3(0, 1.4 + Math.random() * 1.1, 0)), .35 + Math.random() * .3, .8, .35 + Math.random() * .15);
+                        pp.y = wy + 0.08;
+                        spray(pp, r3.clone().multiplyScalar(side3 * (1 + Math.random())).add(new THREE.Vector3(0, 1.5 + Math.random() * 1.2, 0)), .45 + Math.random() * .35, .9, .4 + Math.random() * .2);
                     }
                 }
             }
@@ -348,7 +352,7 @@ function updateTracks(dt) {
         const p = trackPatches[i]; p.life += dt;
         const k = p.life / p.maxLife;
         if (k >= 1) { scene.remove(p.mesh); p.mesh.material.dispose(); trackPatches.splice(i, 1); continue; }
-        p.mesh.material.opacity = .38 * (1 - k);
+        p.mesh.material.opacity = (p.base != null ? p.base : .38) * (1 - k);
     }
 }
 function updateFx(dt) { updateFxSprites(dt); updateFlashLights(dt); updateMuzzleCones(dt); updateShockwaves(dt); updateDamageSmoke(dt); updateTracks(dt); }
