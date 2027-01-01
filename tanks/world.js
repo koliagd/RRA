@@ -28,12 +28,25 @@ function fbm(x, z) {
     return val;
 }
 
+// --- РЕЧКА: извилистое русло через середину поля (ложбина + вода в weather.js) ---
+const RIVER_DEPTH = 1.5, RIVER_BED_HALF = 3.5, RIVER_BANK_HALF = 8.5;
+function riverCenterZ(x) { return -14 + 6 * Math.sin(x * 0.05) + 3 * Math.sin(x * 0.13 + 1.0); }
+function riverProfile(x, z) {
+    const d = Math.abs(z - riverCenterZ(x));
+    const t = Math.max(0, Math.min(1, (d - RIVER_BED_HALF) / (RIVER_BANK_HALF - RIVER_BED_HALF)));
+    const s = t * t * (3 - 2 * t);
+    return { d, p: 1 - s };
+}
+function riverWaterY(x, z) { return getGroundY(x, riverCenterZ(x)) + 0.55; } // глубина брода ~0.55 м: танк не тонет
+
 function getGroundY(x, z) {
     const spawnFade = Math.min(1, Math.max(0, (66 - Math.abs(z)) / 24));
     const macro = fbm(x * 0.022 + 3.1, z * 0.022 - 1.7) * 2.55;
     const detail = fbm(x * 0.075 - 4.2, z * 0.075 + 2.4) * 0.45;
     const gully = -Math.exp(-Math.pow((x * 0.55 + z * 0.83 - 8) / 14, 2)) * 1.15;
     let h = (macro + detail + gully) * spawnFade;
+    const rp = riverProfile(x, z);
+    if (rp.p > 0) h -= RIVER_DEPTH * rp.p; // русло: в центре поля, избушку в (0,0) не трогает (ось русла там z≈-11)
 
     for (let r of ramps) {
         const dx = x - r.x, dz = z - r.z, c = Math.cos(-r.rotY), s = Math.sin(-r.rotY);

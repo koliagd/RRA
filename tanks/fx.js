@@ -267,6 +267,39 @@ function updateTracks(dt) {
                     spawnFxSprite(p, { color: 0xa8946f, size: .6 + Math.random() * .5 + sn * .4, life: .6 + Math.random() * .5, opacity: .15 + sn * .18, additive: false, grow: 2.0, vel: r2.clone().multiplyScalar(side * (.7 + Math.random())).addScaledVector(f2, -.3 - Math.random() * .6).add(new THREE.Vector3(0, .7 + Math.random() * .9, 0)) });
                 }
             }
+            // Вода реки: танк идёт вброд — брызги у бортов, пена за кормой.
+            // Урона от воды нет и не будет: брод ~0.55 м, танк по оси катков в воде, башня сухая.
+            {
+                const wy = riverWaterY(t.pos.x, t.pos.z);
+                const depth = wy - getGroundY(t.pos.x, t.pos.z);
+                const inWater = depth > 0.05;
+                const spd2 = t.vel ? t.vel.length() : 0;
+                const f3 = new THREE.Vector3(Math.sin(t.yaw), 0, Math.cos(t.yaw));
+                const r3 = new THREE.Vector3(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
+                const off3 = t.hitHalf ? Math.max(.6, t.hitHalf.x - .35) : .95;
+                if (inWater && !t._inWater) { // въехали в воду — всплеск
+                    t._inWater = true; t._wadeAcc = 0;
+                    for (let k = 0; k < 10; k++) {
+                        const side3 = k % 2 ? 1 : -1;
+                        const pp = t.pos.clone().addScaledVector(f3, -1.5 + Math.random() * 3).addScaledVector(r3, side3 * (off3 + .15));
+                        pp.y = wy + 0.05;
+                        spawnFxSprite(pp, { color: 0xd9edf7, size: .35 + Math.random() * .4, life: .5 + Math.random() * .3, opacity: .55, additive: false, grow: 1.4, vel: r3.clone().multiplyScalar(side3 * (1 + Math.random() * 1.5)).add(new THREE.Vector3(0, 1.4 + Math.random() * 1.6, 0)) });
+                    }
+                }
+                if (!inWater) t._inWater = false;
+                else if (spd2 > 0.6) {
+                    t._wadeAcc = (t._wadeAcc || 0) + dt * spd2 * 0.9;
+                    while (t._wadeAcc >= 1) {
+                        t._wadeAcc -= 1;
+                        const side3 = Math.random() < .5 ? -1 : 1;
+                        const pp = t.pos.clone().addScaledVector(f3, -1.6 + Math.random() * 3.2).addScaledVector(r3, side3 * (off3 + .1));
+                        pp.y = wy + 0.04;
+                        spawnFxSprite(pp, { color: 0xd4e9f2, size: .3 + Math.random() * .35, life: .4 + Math.random() * .3, opacity: .4, additive: false, grow: 1.6, vel: r3.clone().multiplyScalar(side3 * (.8 + Math.random())).addScaledVector(f3, -.4).add(new THREE.Vector3(0, 1 + Math.random() * 1.3, 0)) });
+                        const pw = t.pos.clone().addScaledVector(f3, -2.0 - Math.random() * 1.2); pw.y = wy + 0.03;
+                        spawnFxSprite(pw, { color: 0xe8f2f0, size: .5 + Math.random() * .5, life: .7 + Math.random() * .5, opacity: .28, additive: false, grow: 2.2, vel: new THREE.Vector3(0, .15, 0) }); // пена за кормой
+                    }
+                }
+            }
         }
     }
     for (let i = trackPatches.length - 1; i >= 0; i--) {
