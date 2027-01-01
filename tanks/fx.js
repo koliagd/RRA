@@ -29,12 +29,31 @@ function makeGlowTexture() {
     return new THREE.CanvasTexture(c);
 }
 const glowTex = makeGlowTexture();
+function makeMuzzleTexture() { // звезда пламени: яркое ядро + языки клиньями
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d');
+    const grad = g.createRadialGradient(64, 64, 2, 64, 64, 60);
+    grad.addColorStop(0, 'rgba(255,255,255,1)'); grad.addColorStop(.35, 'rgba(255,230,170,.9)');
+    grad.addColorStop(.7, 'rgba(255,160,60,.35)'); grad.addColorStop(1, 'rgba(255,120,40,0)');
+    g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+    g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 7; i++) {
+        const a = i / 7 * Math.PI * 2 + Math.random() * .5, len = 42 + Math.random() * 20;
+        const x2 = 64 + Math.cos(a) * len, y2 = 64 + Math.sin(a) * len;
+        const lg = g.createLinearGradient(64, 64, x2, y2);
+        lg.addColorStop(0, 'rgba(255,240,200,.95)'); lg.addColorStop(1, 'rgba(255,140,50,0)');
+        g.strokeStyle = lg; g.lineWidth = 5 + Math.random() * 4; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(64, 64); g.lineTo(x2, y2); g.stroke();
+    }
+    return new THREE.CanvasTexture(c);
+}
+const muzzleTex = makeMuzzleTexture();
 const fxSprites = [];
 function spawnFxSprite(pos, opt) {
     opt = opt || {};
     if (fxSprites.length > 320) return null;
     const mat = new THREE.SpriteMaterial({
-        map: glowTex, color: opt.color || 0xffffff, transparent: true,
+        map: opt.map || glowTex, color: opt.color || 0xffffff, transparent: true, rotation: opt.rotation || 0,
         opacity: opt.opacity != null ? opt.opacity : 0.9, depthWrite: false,
         blending: opt.additive === false ? THREE.NormalBlending : THREE.AdditiveBlending
     });
@@ -82,13 +101,43 @@ function shakeForWorldPos(pos, amount) {
     const fall = Math.max(0, 1 - camera.position.distanceTo(pos) / 55);
     if (fall > 0) addCameraShake(amount * fall);
 }
+const muzzleCones = [];
+const coneGeo = new THREE.ConeGeometry(0.5, 2.4, 12, 1, true); coneGeo.translate(0, -1.2, 0);
+function spawnMuzzleCone(pos, dir) { // конус пламени вдоль ствола (вершина в дуле, основание вперёд)
+    const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffa54d).multiplyScalar(1.8), transparent: true, opacity: .75, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const m = new THREE.Mesh(coneGeo, mat);
+    m.position.copy(pos).addScaledVector(dir, .15);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir.clone().normalize());
+    const s = .85 + Math.random() * .5; m.scale.set(s, s, s);
+    m.renderOrder = 5; scene.add(m);
+    muzzleCones.push({ mesh: m, life: .07, maxLife: .07 });
+}
+function updateMuzzleCones(dt) {
+    for (let i = muzzleCones.length - 1; i >= 0; i--) {
+        const f = muzzleCones[i]; f.life -= dt;
+        if (f.life <= 0) { scene.remove(f.mesh); f.mesh.material.dispose(); muzzleCones.splice(i, 1); continue; }
+        f.mesh.material.opacity = .75 * (f.life / f.maxLife);
+    }
+}
 function spawnMuzzleFlash(pos, dir) {
-    spawnFxSprite(pos, { color: new THREE.Color(0xffc46b).multiplyScalar(2.4), size: 1.5 + Math.random() * 0.6, life: 0.07, opacity: 1, vel: dir.clone().multiplyScalar(2) });
+    spawnFxSprite(pos, { map: muzzleTex, color: new THREE.Color(0xffc46b).multiplyScalar(2.2), size: 2.2 + Math.random() * 0.9, life: 0.07, opacity: 1, vel: dir.clone().multiplyScalar(2), rotation: Math.random() * Math.PI * 2 });
     spawnFxSprite(pos, { color: new THREE.Color(0xffffff).multiplyScalar(2.2), size: 0.8, life: 0.05, opacity: 0.95 });
+    spawnMuzzleCone(pos, dir);
     const smokePos = pos.clone().addScaledVector(dir, 0.7); smokePos.y += 0.2;
     spawnFxSprite(smokePos, { color: 0xcfc8bb, size: 0.9, life: 0.55, opacity: 0.32, additive: false, grow: 2.0, vel: dir.clone().multiplyScalar(2.2).add(new THREE.Vector3(0, 1, 0)) });
     spawnFxSprite(smokePos.clone().add(new THREE.Vector3(0, 0.35, 0)), { color: 0xb9b2a4, size: 1.2, life: 0.9, opacity: 0.22, additive: false, grow: 2.4, vel: dir.clone().multiplyScalar(1.1).add(new THREE.Vector3(0, 1.3, 0)) }); // медленное облачко пара/дыма (в дождь — пар)
-    pulseFlashLight(pos, 2.2, 0xffa040);
+    { // дымовое кольцо: пучки расходятся кольцом перпендикулярно стволу
+        const up = Math.abs(dir.y) > .9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+        const u = new THREE.Vector3().crossVectors(dir, up).normalize();
+        const v = new THREE.Vector3().crossVectors(dir, u).normalize();
+        for (let i = 0; i < 7; i++) {
+            const a = i / 7 * Math.PI * 2 + Math.random() * .4;
+            const off = u.clone().multiplyScalar(Math.cos(a)).addScaledVector(v, Math.sin(a));
+            const pp = smokePos.clone().addScaledVector(off, .38);
+            spawnFxSprite(pp, { color: 0xd8d0c0, size: .45 + Math.random() * .3, life: .5 + Math.random() * .25, opacity: .3, additive: false, grow: 2.8, vel: dir.clone().multiplyScalar(2.6).addScaledVector(off, 1.7).add(new THREE.Vector3(0, .7, 0)) });
+        }
+    }
+    pulseFlashLight(pos, 3.0, 0xffa040, 0.12);
     shakeForWorldPos(pos, 0.14);
 }
 function spawnExplosion(pos, power) {
@@ -118,4 +167,4 @@ function spawnImpactSparks(pos, dir) {
         spawnFxSprite(pos, { color: new THREE.Color(0xffd9a0).multiplyScalar(1.8), size: 0.32, life: 0.22, opacity: 0.9, vel: v });
     }
 }
-function updateFx(dt) { updateFxSprites(dt); updateFlashLights(dt); }
+function updateFx(dt) { updateFxSprites(dt); updateFlashLights(dt); updateMuzzleCones(dt); }
