@@ -208,7 +208,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
         uniforms: {
             tReflect: waterShared.tReflect, uTexMatrix: waterShared.uTexMatrix, uTime: waterShared.uTime,
             uBaseRefl: { value: baseRefl }, uEdgeFade: { value: edgeFade },
-            uFogColor: { value: new THREE.Color(0xb7c6d2) }
+            uFogColor: { value: new THREE.Color(0xa9bfce) }
         },
         vertexShader: `
             uniform mat4 uTexMatrix;

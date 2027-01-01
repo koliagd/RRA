@@ -12,12 +12,12 @@ function vegRnd() {
 
 // --- Трава: один InstancedMesh из ~2600 травинок-конусов вместо тысяч мешей ---
 {
-    const bladeGeo = new THREE.ConeGeometry(0.07, 0.55, 4);
-    bladeGeo.translate(0, 0.22, 0);
-    const bladeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0 });
+    const bladeGeo = new THREE.ConeGeometry(0.045, 0.42, 4);
+    bladeGeo.translate(0, 0.16, 0);
+    const bladeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1.0, metalness: 0, envMapIntensity: 0.35 });
     applyAerialPerspective(bladeMat);
 
-    const COUNT = 2600;
+    const COUNT = 4200;
     const grass = new THREE.InstancedMesh(bladeGeo, bladeMat, COUNT);
     const m4 = new THREE.Matrix4();
     const q = new THREE.Quaternion();
@@ -37,12 +37,12 @@ function vegRnd() {
         const y = getGroundY(x, z);
         e.set((vegRnd() - 0.5) * 0.35, vegRnd() * Math.PI, (vegRnd() - 0.5) * 0.35);
         q.setFromEuler(e);
-        const s = 0.7 + vegRnd() * 1.3;
-        sc.set(s, s * (0.8 + vegRnd() * 0.7), s);
+        const s = 0.55 + vegRnd() * 0.75;
+        sc.set(s, s * (0.75 + vegRnd() * 0.55), s);
         pv.set(x, y - 0.03, z);
         m4.compose(pv, q, sc);
         grass.setMatrixAt(placed, m4);
-        col.setHSL(0.24 + vegRnd() * 0.05, 0.42 + vegRnd() * 0.25, 0.26 + vegRnd() * 0.18);
+        col.setHSL(0.23 + vegRnd() * 0.06, 0.38 + vegRnd() * 0.22, 0.17 + vegRnd() * 0.13);
         grass.setColorAt(placed, col);
         placed++;
     }
@@ -54,8 +54,8 @@ function vegRnd() {
 
 // --- Деревья по краям поля: ствол + плоские (flat-shading) кроны ---
 {
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 0.92, bumpMap: woodMaps.bumpMap, bumpScale: 0.12 });
-    const leafMats = [0x4d702f, 0x5d8438, 0x3e5f2a].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95, flatShading: true }));
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5d3f27, roughness: 0.95, bumpMap: woodMaps.bumpMap, bumpScale: 0.12, envMapIntensity: 0.5 });
+    const leafMats = [0x40652a, 0x527a33, 0x35541f].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 1.0, flatShading: true, envMapIntensity: 0.4 }));
     [trunkMat, ...leafMats].forEach(applyAerialPerspective);
 
     const treeSpots = [
@@ -115,7 +115,7 @@ scene.add(cloudGroup);
     for (let i = 0; i < 10; i++) {
         const mat = new THREE.SpriteMaterial({
             map: cloudTex, transparent: true, depthWrite: false,
-            opacity: 0.26 + vegRnd() * 0.2, color: 0xffffff
+            opacity: 0.38 + vegRnd() * 0.22, color: 0xe8eff5
         });
         const sp = new THREE.Sprite(mat);
         const ang = vegRnd() * Math.PI * 2;

@@ -59,7 +59,7 @@ const groundGeo = new THREE.PlaneGeometry(ARENA, ARENA, 128, 128);
 groundGeo.rotateX(-Math.PI / 2);
 const posAttr = groundGeo.attributes.position;
 const colors = new Float32Array(posAttr.count * 3);
-const cGrass = new THREE.Color(0x88a454), cSoil = new THREE.Color(0x8c7050), cDryEarth = new THREE.Color(0xa68964), cDarkMud = new THREE.Color(0x6e563c), tmpC = new THREE.Color();
+const cGrass = new THREE.Color(0x7a944c), cSoil = new THREE.Color(0x8c7050), cDryEarth = new THREE.Color(0xa68964), cDarkMud = new THREE.Color(0x6e563c), tmpC = new THREE.Color();
 
 for (let i = 0; i < posAttr.count; i++) {
     const vx = posAttr.getX(i), vz = posAttr.getZ(i);
@@ -127,7 +127,7 @@ const wt = 2.4, wh = 3.2;
 const mLog = new THREE.MeshStandardMaterial({ map: woodMaps.map, bumpMap: woodMaps.bumpMap, bumpScale: 0.16, roughness: 0.62, metalness: 0.02, envMapIntensity: 1.05 }); // мокрое дерево блестит
 const mRoof = new THREE.MeshStandardMaterial({ map: roofMaps.map, bumpMap: roofMaps.bumpMap, bumpScale: 0.14, roughnessMap: roofMaps.roughnessMap, roughness: 0.7, metalnessMap: roofMaps.metalnessMap, metalness: 0.6, envMapIntensity: 1.1 }); // мокрая крыша отражает небо
 const mBrick = new THREE.MeshStandardMaterial({ color: 0x9e473b, roughness: 0.7, envMapIntensity: 0.9 });
-const mWindow = new THREE.MeshStandardMaterial({ color: 0xffeaa7, emissive: 0xffd369, emissiveIntensity: 1.5, roughness: 0.08, metalness: 0.82, envMapIntensity: 1.5 });
+const mWindow = new THREE.MeshStandardMaterial({ color: 0xffeaa7, emissive: 0xffd369, emissiveIntensity: 1.0, roughness: 0.08, metalness: 0.82, envMapIntensity: 1.2 });
 const mFrame = new THREE.MeshStandardMaterial({ color: 0xf5f6fa, roughness: 0.5, envMapIntensity: 0.95 });
 [mLog, mRoof, mBrick, mWindow, mFrame].forEach(applyAerialPerspective);
 
