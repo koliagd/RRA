@@ -368,12 +368,16 @@ class Tank {
 
             const hd = Math.max(2, Math.hypot(dx, dz));
             const dropComp = 0.5 * sp.shellGrav * Math.pow(hd / sp.shellSpd, 2);
+            // Башня вниз не опускается: положительный barrelPitch (ствол ниже
+            // горизонтали корпуса) запрещён у всех — раньше он утягивал ствол
+            // к точке прицела на 230 м под землёй при наклоне камеры вниз.
             const dp = this.isPlayer
-                ? Math.max(-0.85, Math.min(0.6, -Math.atan2((target.y - (this.pos.y + 0.76)) + dropComp, hd) - this.pitch * Math.cos(this.turretYaw)))
-                : Math.max(-0.48, Math.min(0.22, -Math.atan2((target.y - (this.pos.y + 0.76)) + dropComp, hd) - this.pitch * Math.cos(this.turretYaw)));
+                ? Math.max(-0.85, Math.min(0, -Math.atan2((target.y - (this.pos.y + 0.76)) + dropComp, hd) - this.pitch * Math.cos(this.turretYaw)))
+                : Math.max(-0.48, Math.min(0, -Math.atan2((target.y - (this.pos.y + 0.76)) + dropComp, hd) - this.pitch * Math.cos(this.turretYaw)));
             this.barrelPitch += (dp - this.barrelPitch) * Math.min(1, dt * (this.isPlayer ? 20 : 6)); // ствол игрока следует за прицелом почти сразу
         }
 
+        if (this.barrelPitch > 0) this.barrelPitch = 0; // остаточное «проседание» ствола не оставляем даже без цели
         this.recoil *= Math.pow(0.005, dt);
         this.barrel.position.z = -this.recoil;
         this.root.position.copy(this.pos);
