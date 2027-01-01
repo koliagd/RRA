@@ -250,7 +250,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
         uniforms: {
             tReflect: waterShared.tReflect, uTexMatrix: waterShared.uTexMatrix, uTime: waterShared.uTime, uPlaneY: waterShared.uPlaneY, uTanks: waterShared.uTanks,
             uBaseRefl: { value: baseRefl }, uEdgeFade: { value: edgeFade },
-            uWaveAmp: { value: edgeFade > 1.5 ? 0.11 : 0.028 }, uDrift: { value: edgeFade > 1.5 ? new THREE.Vector2(-0.45, 0.05) : new THREE.Vector2(0.16, 0.10) },
+            uWaveAmp: { value: edgeFade > 1.5 ? 0.20 : 0.05 }, uDrift: { value: edgeFade > 1.5 ? new THREE.Vector2(-0.45, 0.05) : new THREE.Vector2(0.16, 0.10) },
             uFogColor: { value: new THREE.Color(0x9db2c2) }
         },
         vertexShader: `
@@ -265,8 +265,8 @@ function makeWaterMaterial(baseRefl, edgeFade) {
             float waterHeight(vec2 xz, float t) {
                 // Только низкие частоты: волны геометрически настоящие, но без гребней-алиасов по рядам сетки.
                 // Мелкая рябь остаётся во фрагментном шейдере (пиксельная, ей алиасинг не страшен).
-                vec2 fp = xz * 0.5 + uDrift * t;
-                vec2 warp = vec2(wfbmLow(fp * 1.35 + 7.7), wfbmLow(fp * 1.35 - 3.1)) * 1.2;
+                vec2 fp = xz * 0.35 + uDrift * t; // длинная волна: гребни в метры высотой хода
+                vec2 warp = vec2(wfbmLow(fp * 1.9 + 7.7), wfbmLow(fp * 1.9 - 3.1)) * 1.2;
                 float n = wfbmLow(fp + warp);
                 return (n - 0.375) * 2.0 * uWaveAmp;
             }
@@ -328,7 +328,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 float waveN = clamp((n0 - 0.5) * 1.7 + (nxw + nzw - 2.0 * n0) * 0.9, -1.2, 1.2);
                 // Второй слой — мелкая ветровая рябь: волна видна на поверхности, а не только дисторсией
                 float camD = length(cameraPosition - wp);
-                float aliasFade = exp(-camD * 0.025);
+                float aliasFade = exp(-camD * 0.05);
                 vec2 fp2 = wp.xz * 1.8;
                 vec2 drift2 = (uEdgeFade > 1.5) ? vec2(-uTime * 0.85, uTime * 0.22) : vec2(uTime * 0.5, uTime * 0.34);
                 vec2 baseP2 = fp2 + drift2 + warp * 0.8;
@@ -479,7 +479,7 @@ for (const pd of puddleData) {
 
 // Речка: лента воды по руслу. Уровень — дно осевой линии + 0.55 м, края уходят под берега.
 const riverMesh = (() => {
-    const SEG = 300, ACROSS = 18, HW = 8.5;
+    const SEG = 300, ACROSS = 18, HW = 7.5;
     const pos = [], uv = [], idx = [];
     for (let i = 0; i <= SEG; i++) {
         const x = -90 + 180 * i / SEG;
@@ -490,7 +490,9 @@ const riverMesh = (() => {
         const wy = getGroundY(x, cz) + 0.55;
         for (let k = 0; k <= ACROSS; k++) {
             const s = -HW + 2 * HW * k / ACROSS;
-            pos.push(x + nx * s, wy, cz + nz * s);
+            const wx = x + nx * s, wz = cz + nz * s;
+            const bedY = getGroundY(wx, wz);
+            pos.push(wx, Math.min(wy, bedY + 0.5), wz); // лента обнимает дно: бугры дна не протыкают полоса́ми
             uv.push(k / ACROSS, i / SEG * 24);
         }
         if (i < SEG) {
