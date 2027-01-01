@@ -238,6 +238,11 @@ const WAVE_GLSL = `
                 for (int i = 0; i < 4; i++) { v += a * wnoise(p); p = p * 2.03 + vec2(17.3, 9.1); a *= 0.5; }
                 return v;
             }
+            float wfbmLow(vec2 p) { // 2 октавы: длина волны в разы больше шага вершин — без алиасинга полосами
+                float v = 0.0, a = 0.5;
+                for (int i = 0; i < 2; i++) { v += a * wnoise(p); p = p * 2.03 + vec2(17.3, 9.1); a *= 0.5; }
+                return v;
+            }
 `;
 function makeWaterMaterial(baseRefl, edgeFade) {
     return new THREE.ShaderMaterial({
@@ -245,7 +250,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
         uniforms: {
             tReflect: waterShared.tReflect, uTexMatrix: waterShared.uTexMatrix, uTime: waterShared.uTime, uPlaneY: waterShared.uPlaneY, uTanks: waterShared.uTanks,
             uBaseRefl: { value: baseRefl }, uEdgeFade: { value: edgeFade },
-            uWaveAmp: { value: edgeFade > 1.5 ? 0.085 : 0.028 }, uDrift: { value: edgeFade > 1.5 ? new THREE.Vector2(-0.45, 0.05) : new THREE.Vector2(0.16, 0.10) },
+            uWaveAmp: { value: edgeFade > 1.5 ? 0.11 : 0.028 }, uDrift: { value: edgeFade > 1.5 ? new THREE.Vector2(-0.45, 0.05) : new THREE.Vector2(0.16, 0.10) },
             uFogColor: { value: new THREE.Color(0x9db2c2) }
         },
         vertexShader: `
@@ -258,11 +263,12 @@ function makeWaterMaterial(baseRefl, edgeFade) {
             varying vec2 vUv;
             ${WAVE_GLSL}
             float waterHeight(vec2 xz, float t) {
+                // Только низкие частоты: волны геометрически настоящие, но без гребней-алиасов по рядам сетки.
+                // Мелкая рябь остаётся во фрагментном шейдере (пиксельная, ей алиасинг не страшен).
                 vec2 fp = xz * 0.5 + uDrift * t;
-                vec2 warp = vec2(wfbm(fp * 1.35 + 7.7), wfbm(fp * 1.35 - 3.1)) * 1.7;
-                float n = wfbm(fp + warp);
-                float c = wfbm(xz * 1.8 + uDrift * 2.2 * t + warp * 0.8);
-                return ((n - 0.5) * 1.7 + (c - 0.5) * 1.1) * uWaveAmp;
+                vec2 warp = vec2(wfbmLow(fp * 1.35 + 7.7), wfbmLow(fp * 1.35 - 3.1)) * 1.2;
+                float n = wfbmLow(fp + warp);
+                return (n - 0.375) * 2.0 * uWaveAmp;
             }
             void main() {
                 vUv = uv;
@@ -321,13 +327,15 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 vec2 grad = vec2(nxw - n0, nzw - n0) / ew;
                 float waveN = clamp((n0 - 0.5) * 1.7 + (nxw + nzw - 2.0 * n0) * 0.9, -1.2, 1.2);
                 // Второй слой — мелкая ветровая рябь: волна видна на поверхности, а не только дисторсией
+                float camD = length(cameraPosition - wp);
+                float aliasFade = exp(-camD * 0.025);
                 vec2 fp2 = wp.xz * 1.8;
                 vec2 drift2 = (uEdgeFade > 1.5) ? vec2(-uTime * 0.85, uTime * 0.22) : vec2(uTime * 0.5, uTime * 0.34);
                 vec2 baseP2 = fp2 + drift2 + warp * 0.8;
                 float c0 = wfbm(baseP2);
                 float e2 = 0.35;
-                grad += vec2(wfbm(baseP2 + vec2(e2, 0.0)) - c0, wfbm(baseP2 + vec2(0.0, e2)) - c0) / e2 * 0.55;
-                waveN = clamp(waveN + (c0 - 0.5) * 1.1, -1.3, 1.3);
+                grad += vec2(wfbm(baseP2 + vec2(e2, 0.0)) - c0, wfbm(baseP2 + vec2(0.0, e2)) - c0) / e2 * 0.55 * aliasFade;
+                waveN = clamp(waveN + (c0 - 0.5) * 1.1 * aliasFade, -1.3, 1.3);
                 // Дождевая рябь: кольца ячеек, разбитые шумом по фазе и амплитуде (не ровная сетка)
                 vec2 cell = fract(wp.xz * 1.35 + vec2(uTime * 0.11, uTime * 0.08)) - 0.5;
                 float ring = sin(length(cell) * 26.0 - uTime * 6.5 + n0 * 7.0) * 0.5 + 0.5;
@@ -471,7 +479,7 @@ for (const pd of puddleData) {
 
 // Речка: лента воды по руслу. Уровень — дно осевой линии + 0.55 м, края уходят под берега.
 const riverMesh = (() => {
-    const SEG = 260, ACROSS = 14, HW = 8.5;
+    const SEG = 300, ACROSS = 18, HW = 8.5;
     const pos = [], uv = [], idx = [];
     for (let i = 0; i <= SEG; i++) {
         const x = -90 + 180 * i / SEG;
