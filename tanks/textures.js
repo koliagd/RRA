@@ -110,23 +110,44 @@ function createPBRMaps(type, c1, c2) {
             r.beginPath(); r.ellipse(x, y, rad, rad * 0.7, 0, 0, Math.PI * 2); r.fill();
         }
     } else if (type === 'wood') {
-        const logs = 8, lh = size / logs;
+        const hsh = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+        const logs = 10, lh = size / logs;
         for (let i = 0; i < logs; i++) {
             const y = i * lh;
+            const lt = 0.80 + 0.38 * hsh(i * 3 + 1); // каждое бревно своего оттенка: без идеально ровных полос
             const gradA = a.createLinearGradient(0, y, 0, y + lh);
-            gradA.addColorStop(0, '#5a3a22'); gradA.addColorStop(0.5, '#8c5e3c'); gradA.addColorStop(1, '#4a2e19');
+            gradA.addColorStop(0, `rgb(${Math.round(90 * lt)},${Math.round(58 * lt)},${Math.round(34 * lt)})`);
+            gradA.addColorStop(0.5, `rgb(${Math.round(140 * lt)},${Math.round(94 * lt)},${Math.round(60 * lt)})`);
+            gradA.addColorStop(1, `rgb(${Math.round(72 * lt)},${Math.round(45 * lt)},${Math.round(25 * lt)})`);
             a.fillStyle = gradA; a.fillRect(0, y, size, lh);
 
             const gradB = b.createLinearGradient(0, y, 0, y + lh);
-            gradB.addColorStop(0, '#181818'); gradB.addColorStop(0.5, '#f0f0f0'); gradB.addColorStop(1, '#181818');
+            const bv = Math.round(208 + 32 * hsh(i * 5 + 2));
+            gradB.addColorStop(0, '#181818'); gradB.addColorStop(0.5, `rgb(${bv},${bv},${bv})`); gradB.addColorStop(1, '#181818');
             b.fillStyle = gradB; b.fillRect(0, y, size, lh);
 
-            a.strokeStyle = 'rgba(40,22,10,0.28)'; a.lineWidth = 1;
-            for (let k = 0; k < 5; k++) {
-                a.beginPath(); a.moveTo(0, y + 4 + k * 5);
-                a.bezierCurveTo(85, y + 2 + k * 5, 170, y + 7 + k * 5, size, y + 4 + k * 5);
+            for (let k = 0; k < 7; k++) {
+                const gy = y + 3 + k * (lh / 8) + (hsh(i * 10 + k) - 0.5) * 3;
+                a.strokeStyle = `rgba(40,22,10,${0.16 + 0.20 * hsh(i * 13 + k)})`; a.lineWidth = 1;
+                a.beginPath(); a.moveTo(0, gy);
+                a.bezierCurveTo(85, gy - 2 + hsh(k + i) * 4, 170, gy + 3 - hsh(k * 2 + i) * 4, size, gy);
                 a.stroke();
             }
+            // сучки
+            const nk = hsh(i * 7 + 3) > 0.55 ? 2 : 1;
+            for (let kn = 0; kn < nk; kn++) {
+                const kx = size * hsh(i * 17 + kn * 5), ky = y + lh * (0.3 + 0.4 * hsh(i * 19 + kn));
+                for (let rr = 6; rr >= 2; rr -= 2) {
+                    a.strokeStyle = 'rgba(35,20,10,0.55)'; a.lineWidth = 1;
+                    a.beginPath(); a.ellipse(kx, ky, rr * 1.6, rr, 0.2, 0, Math.PI * 2); a.stroke();
+                }
+                a.fillStyle = 'rgba(25,14,7,0.8)';
+                a.beginPath(); a.ellipse(kx, ky, 2.4, 1.6, 0.2, 0, Math.PI * 2); a.fill();
+            }
+            // тёмный шов между брёвнами
+            a.fillStyle = 'rgba(18,10,5,0.62)'; a.fillRect(0, y, size, 2);
+            b.fillStyle = '#050505'; b.fillRect(0, y, size, 2);
+            a.fillStyle = 'rgba(255,220,180,0.07)'; a.fillRect(0, y + 2, size, 1);
         }
     } else if (type === 'roof') {
         const rows = 8, rh = size / rows;
@@ -137,6 +158,8 @@ function createPBRMaps(type, c1, c2) {
             grad.addColorStop(0.85, '#543a2b');
             grad.addColorStop(1, '#362319');
             a.fillStyle = grad;
+            a.fillRect(0, y, size, rh);
+            a.fillStyle = row % 2 ? 'rgba(0,0,0,0.10)' : 'rgba(255,235,210,0.05)'; // ряды гонта слегка различаются
             a.fillRect(0, y, size, rh);
 
             const bGrad = b.createLinearGradient(0, y, 0, y + rh);
@@ -250,7 +273,7 @@ function createPBRMaps(type, c1, c2) {
     const bumpMap = new THREE.CanvasTexture(cBum);
     const roughnessMap = new THREE.CanvasTexture(cRgh);
     const metalnessMap = new THREE.CanvasTexture(cMet);
-    [map, bumpMap, roughnessMap, metalnessMap].forEach(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; });
+    [map, bumpMap, roughnessMap, metalnessMap].forEach(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; }); // под острым углом текстуры не рябят
     return { map, bumpMap, roughnessMap, metalnessMap };
 }
 
