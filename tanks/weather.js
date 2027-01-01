@@ -345,7 +345,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 float ring = sin(length(cell) * 26.0 - uTime * 9.0 + n0 * 7.0) * 0.5 + 0.5;
                 float ringAmp = 0.35 + 0.65 * wnoise(wp.xz * 0.7 + vec2(uTime * 0.05, -uTime * 0.04));
                 vec4 proj = vProj;
-                proj.xy += clamp(grad * 0.017 + vec2(ring - 0.5) * 0.006 * ringAmp, vec2(-0.03), vec2(0.03)) * proj.w; // сдвиг ограничен в UV: на дальней воде сэмплы не прыгают по текстуре (полосы)
+                proj.xy += clamp(grad * 0.017 + vec2(ring - 0.5) * 0.006 * ringAmp, vec2(-0.02), vec2(0.02)) * proj.w; // сдвиг ограничен в UV: на дальней воде сэмплы не прыгают по текстуре (полосы)
                 // Танки в воде: кольца и пена, разорванные шумом (фаза/амплитуда зависят от направления) — не идеальные окружности
                 float foam = 0.0;
                 for (int i = 0; i < 6; i++) {
@@ -483,31 +483,23 @@ for (const pd of puddleData) {
 
 // Речка: лента воды по руслу. Уровень — дно осевой линии + 0.55 м, края уходят под берега.
 const riverMesh = (() => {
-    const SEG = 300, ACROSS = 18, HW = 7.5;
-    const pos = [], uv = [], idx = [];
-    for (let i = 0; i <= SEG; i++) {
-        const x = -90 + 180 * i / SEG;
-        const cz = riverCenterZ(x);
-        const dz = (riverCenterZ(x + 1) - riverCenterZ(x - 1)) / 2;
-        const tl = Math.hypot(1, dz), tx = 1 / tl, tz = dz / tl;
-        const nx = -tz, nz = tx;
-        const wy = getGroundY(x, cz) + 0.55;
-        for (let k = 0; k <= ACROSS; k++) {
-            const s = -HW + 2 * HW * k / ACROSS;
-            const wx = x + nx * s, wz = cz + nz * s;
-            const bedY = getGroundY(wx, wz);
-            pos.push(wx, Math.min(wy, bedY + 0.5), wz); // лента обнимает дно: бугры дна не протыкают полоса́ми
-            uv.push(k / ACROSS, i / SEG * 24);
-        }
-        if (i < SEG) {
-            const a = i * (ACROSS + 1);
-            for (let k = 0; k < ACROSS; k++) idx.push(a + k, a + k + 1, a + ACROSS + 1, a + k + 1, a + ACROSS + 2, a + ACROSS + 1);
-        }
+    // Лента строится PlaneGeometry (индексы верные по построению) и пригибается к руслу по вершинам.
+    const g = new THREE.PlaneGeometry(15, 180, 18, 300);
+    g.rotateX(-Math.PI / 2);
+    const pa = g.attributes.position;
+    const uvA = g.attributes.uv;
+    for (let vi = 0; vi < pa.count; vi++) {
+        const sx = pa.getX(vi);   // поперёк русла: -7.5..7.5
+        const wx0 = pa.getZ(vi);  // вдоль русла: -90..90
+        const cz = riverCenterZ(wx0);
+        const dz = (riverCenterZ(wx0 + 1) - riverCenterZ(wx0 - 1)) / 2;
+        const tl = Math.hypot(1, dz), nx = -dz / tl, nz = 1 / tl;
+        const wx = wx0 + nx * sx, wz = cz + nz * sx;
+        const wy = getGroundY(wx0, cz) + 0.55;
+        pa.setXYZ(vi, wx, Math.min(wy, getGroundY(wx, wz) + 0.5), wz);
+        uvA.setXY(vi, uvA.getX(vi), uvA.getY(vi) * 24);
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setIndex(idx);
+    pa.needsUpdate = true; uvA.needsUpdate = true;
     const m = new THREE.Mesh(g, makeWaterMaterial(0.40, 2));
     m.renderOrder = 1;
     m.frustumCulled = false;
