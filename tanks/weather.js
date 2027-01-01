@@ -225,38 +225,7 @@ const waterRefl = { rt: reflectionRT, frames: 0 };
 let reflFrame = 0;
 const _reflDir = new THREE.Vector3(), _reflTarget = new THREE.Vector3(), _reflUp = new THREE.Vector3();
 
-function makeWaterMaterial(baseRefl, edgeFade) {
-    return new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false,
-        uniforms: {
-            tReflect: waterShared.tReflect, uTexMatrix: waterShared.uTexMatrix, uTime: waterShared.uTime, uPlaneY: waterShared.uPlaneY, uTanks: waterShared.uTanks,
-            uBaseRefl: { value: baseRefl }, uEdgeFade: { value: edgeFade },
-            uFogColor: { value: new THREE.Color(0x9db2c2) }
-        },
-        vertexShader: `
-            uniform mat4 uTexMatrix;
-            uniform float uPlaneY;
-            varying vec3 vWorldPos;
-            varying vec4 vProj;
-            varying vec2 vUv;
-            void main() {
-                vUv = uv;
-                vec4 wp = modelMatrix * vec4(position, 1.0);
-                vWorldPos = wp.xyz;
-                vec4 rp = wp;
-                rp.y = 2.0 * uPlaneY - wp.y; // отражённая точка: направление из зеркальной камеры = настоящее отражённое направление (небо не «уезжает» под углом)
-                vProj = uTexMatrix * rp;
-                gl_Position = projectionMatrix * viewMatrix * wp;
-            }
-        `,
-        fragmentShader: `
-            uniform sampler2D tReflect;
-            uniform float uTime, uBaseRefl, uEdgeFade;
-            uniform vec4 uTanks[6];
-            uniform vec3 uFogColor;
-            varying vec3 vWorldPos;
-            varying vec4 vProj;
-            varying vec2 vUv;
+const WAVE_GLSL = `
             float whash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
             float wnoise(vec2 p) {
                 vec2 i = floor(p), f = fract(p);
@@ -269,6 +238,73 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 for (int i = 0; i < 4; i++) { v += a * wnoise(p); p = p * 2.03 + vec2(17.3, 9.1); a *= 0.5; }
                 return v;
             }
+`;
+function makeWaterMaterial(baseRefl, edgeFade) {
+    return new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false,
+        uniforms: {
+            tReflect: waterShared.tReflect, uTexMatrix: waterShared.uTexMatrix, uTime: waterShared.uTime, uPlaneY: waterShared.uPlaneY, uTanks: waterShared.uTanks,
+            uBaseRefl: { value: baseRefl }, uEdgeFade: { value: edgeFade },
+            uWaveAmp: { value: edgeFade > 1.5 ? 0.085 : 0.04 }, uDrift: { value: edgeFade > 1.5 ? new THREE.Vector2(-0.45, 0.05) : new THREE.Vector2(0.16, 0.10) },
+            uFogColor: { value: new THREE.Color(0x9db2c2) }
+        },
+        vertexShader: `
+            uniform mat4 uTexMatrix;
+            uniform float uPlaneY, uTime, uWaveAmp, uEdgeFade;
+            uniform vec2 uDrift;
+            uniform vec4 uTanks[6];
+            varying vec3 vWorldPos;
+            varying vec4 vProj;
+            varying vec2 vUv;
+            ${WAVE_GLSL}
+            float waterHeight(vec2 xz, float t) {
+                vec2 fp = xz * 0.5 + uDrift * t;
+                vec2 warp = vec2(wfbm(fp * 1.35 + 7.7), wfbm(fp * 1.35 - 3.1)) * 1.7;
+                float n = wfbm(fp + warp);
+                float c = wfbm(xz * 1.8 + uDrift * 2.2 * t + warp * 0.8);
+                return ((n - 0.5) * 1.7 + (c - 0.5) * 1.1) * uWaveAmp;
+            }
+            void main() {
+                vUv = uv;
+                vec4 wp = modelMatrix * vec4(position, 1.0);
+                float env = 1.0;
+                if (uEdgeFade > 0.5 && uEdgeFade < 1.5) {
+                    float d = length(uv - 0.5) * 2.0;
+                    env = 1.0 - smoothstep(0.60, 1.02, d);
+                } else if (uEdgeFade > 1.5) {
+                    env = smoothstep(0.0, 0.20, uv.x) * (1.0 - smoothstep(0.80, 1.0, uv.x));
+                }
+                float h = waterHeight(wp.xz, uTime) * env;
+                for (int i = 0; i < 6; i++) {
+                    vec4 tk = uTanks[i];
+                    if (tk.z < 0.01) continue;
+                    vec2 dv = wp.xz - tk.xy;
+                    float td = length(dv);
+                    vec2 fwd = vec2(sin(tk.w), cos(tk.w));
+                    vec2 rgt = vec2(fwd.y, -fwd.x);
+                    float lx = dot(dv, fwd), lz = dot(dv, rgt);
+                    float ringH = sin(td * 6.5 - uTime * 4.6) * exp(-td * 0.3) * tk.z;
+                    float bow = exp(-((lx - 2.6) * (lx - 2.6) + lz * lz) * 0.35) * tk.z;
+                    float stern = exp(-((lx + 2.4) * (lx + 2.4) + lz * lz) * 0.3) * tk.z;
+                    h += (ringH * 0.045 + bow * 0.11 - stern * 0.08) * env;
+                }
+                wp.y += h; // НАСТОЯЩАЯ волна: вершины поверхности реально ходят вверх-вниз
+                vWorldPos = wp.xyz;
+                vec4 rp = wp;
+                rp.y = 2.0 * uPlaneY - wp.y;
+                vProj = uTexMatrix * rp;
+                gl_Position = projectionMatrix * viewMatrix * wp;
+            }
+        `,
+        fragmentShader: `
+            uniform sampler2D tReflect;
+            uniform float uTime, uBaseRefl, uEdgeFade;
+            uniform vec4 uTanks[6];
+            uniform vec3 uFogColor;
+            varying vec3 vWorldPos;
+            varying vec4 vProj;
+            varying vec2 vUv;
+            ${WAVE_GLSL}
             void main() {
                 vec3 wp = vWorldPos;
                 // --- Волны: шумовая модель (fbm + доменный варп + градиент-база нормали).
@@ -352,7 +388,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 deep *= 0.86 + 0.26 * waveN; // рельеф волн виден и там, где отражение слабое
                 float alpha = 0.82;
                 if (uEdgeFade > 0.5 && uEdgeFade < 1.5) {
-                    float d = length(vUv - 0.5) * 2.0;
+                    float d = length(vUv - 0.5) * 2.0 + (wnoise(wp.xz * 0.9 + 3.7) - 0.5) * 0.45; // неровный берег — шумом
                     float ef = smoothstep(1.05, 0.62, d); // широкий мягкий край неровной геометрии лужи
                     alpha *= ef;
                     deep *= mix(0.55, 1.0, ef); // тёмная мокрая кромка
@@ -398,28 +434,11 @@ for (let i = 0; i < 44; i++) {
             }
         }
     }
-    const pg = new THREE.CircleGeometry(rad, 26);
-    {
-        const seed = Math.random() * 100;
-        const pa = pg.attributes.position;
-        for (let vi = 0; vi < pa.count; vi++) {
-            const vx = pa.getX(vi), vy = pa.getY(vi);
-            const rr = Math.hypot(vx, vy);
-            if (rr > rad * 0.05) {
-                const ang = Math.atan2(vy, vx);
-                const nn = 0.78 + 0.22 * Math.sin(ang * 3 + seed) + 0.13 * Math.sin(ang * 5 + seed * 1.7) + 0.08 * Math.sin(ang * 9 + seed * 2.3);
-                const nr = rr * Math.max(0.55, Math.min(1.3, nn));
-                pa.setXY(vi, Math.cos(ang) * nr, Math.sin(ang) * nr);
-            }
-        }
-        const uvA = pg.attributes.uv;
-        for (let vi = 0; vi < pa.count; vi++) uvA.setXY(vi, pa.getX(vi) / (rad * 2) + 0.5, pa.getY(vi) / (rad * 2) + 0.5);
-        pa.needsUpdate = true; uvA.needsUpdate = true;
-    }
+    const pg = new THREE.PlaneGeometry(rad * 2.3, rad * 2.3, 20, 20);
+    pg.rotateX(-Math.PI / 2);
     const p = new THREE.Mesh(pg, mPuddle);
-    p.rotation.x = -Math.PI / 2;
-    p.rotation.z = Math.random() * Math.PI;
-    p.scale.set(1, sy, 1);
+    p.rotation.y = Math.random() * Math.PI;
+    p.scale.set(1, 1, sy);
     p.position.set(x, y + 0.045, z);
     p.renderOrder = 2;
     puddleGroup.add(p);
@@ -444,7 +463,7 @@ for (const pd of puddleData) {
 
 // Речка: лента воды по руслу. Уровень — дно осевой линии + 0.55 м, края уходят под берега.
 const riverMesh = (() => {
-    const SEG = 90, HW = 8.5;
+    const SEG = 260, ACROSS = 14, HW = 8.5;
     const pos = [], uv = [], idx = [];
     for (let i = 0; i <= SEG; i++) {
         const x = -90 + 180 * i / SEG;
@@ -453,11 +472,15 @@ const riverMesh = (() => {
         const tl = Math.hypot(1, dz), tx = 1 / tl, tz = dz / tl;
         const nx = -tz, nz = tx;
         const wy = getGroundY(x, cz) + 0.55;
-        for (const s of [-1, 1]) {
-            pos.push(x + nx * s * HW, wy, cz + nz * s * HW);
-            uv.push(s < 0 ? 0 : 1, i / SEG * 24);
+        for (let k = 0; k <= ACROSS; k++) {
+            const s = -HW + 2 * HW * k / ACROSS;
+            pos.push(x + nx * s, wy, cz + nz * s);
+            uv.push(k / ACROSS, i / SEG * 24);
         }
-        if (i < SEG) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+        if (i < SEG) {
+            const a = i * (ACROSS + 1);
+            for (let k = 0; k < ACROSS; k++) idx.push(a + k, a + k + 1, a + ACROSS + 1, a + k + 1, a + ACROSS + 2, a + ACROSS + 1);
+        }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
