@@ -55,10 +55,10 @@ function buildProceduralTank(tank) {
         clearcoat: 0.28, clearcoatRoughness: 0.7,
         envMapIntensity: 0.95
     });
-    const mAccent = new THREE.MeshPhysicalMaterial({ color: tank.accent, bumpMap: armorMaps.bumpMap, bumpScale: 0.06, roughness: 0.65, metalness: 0.25, clearcoat: 0.18, clearcoatRoughness: 0.7, envMapIntensity: 0.75 });
+    const mAccent = new THREE.MeshPhysicalMaterial({ color: tank.accent, bumpMap: armorMaps.bumpMap, bumpScale: 0.06, roughness: 0.65, metalness: 0.25, clearcoat: 0.18, clearcoatRoughness: 0.7, envMapIntensity: 0.6 });
     const mMudParts = new THREE.MeshPhysicalMaterial({ color: 0x3d2f21, bumpMap: armorMaps.bumpMap, bumpScale: 0.08, roughness: 0.95, metalness: 0.05, envMapIntensity: 0.5 });
-    const mSteel = new THREE.MeshPhysicalMaterial({ color: 0x59616b, roughness: 0.38, metalness: 0.9, envMapIntensity: 1.4 });
-    const mDarkSteel = new THREE.MeshPhysicalMaterial({ color: 0x2e3438, roughness: 0.5, metalness: 0.85, envMapIntensity: 1.1 });
+    const mSteel = new THREE.MeshPhysicalMaterial({ color: 0x4a5058, roughness: 0.45, metalness: 0.75, envMapIntensity: 0.9 });
+    const mDarkSteel = new THREE.MeshPhysicalMaterial({ color: 0x2e3438, roughness: 0.5, metalness: 0.8, envMapIntensity: 0.85 });
     const mTrack = new THREE.MeshPhysicalMaterial({
         map: trackMaps.map, bumpMap: trackMaps.bumpMap, bumpScale: 0.05,
         roughnessMap: trackMaps.roughnessMap, roughness: 0.85,

@@ -32,11 +32,11 @@ container.appendChild(renderer.domElement);
 const sunDir = new THREE.Vector3(58, 44, 42).normalize();
 const skyUniforms = {
     uSunDir: { value: sunDir.clone() },
-    uRayleighCoeff: { value: new THREE.Vector3(0.12, 0.28, 0.62) }, // пасмурнее и темнее небо
+    uRayleighCoeff: { value: new THREE.Vector3(0.10, 0.21, 0.42) }, // пасмурное серо-синее небо, не лето
     uMieCoeff: { value: 0.055 }, // больше аэрозольной дымки вокруг солнца (дождливая погода)
     uMieG: { value: 0.78 },
-    uSunIntensity: { value: 22.0 },
-    uHorizonColor: { value: new THREE.Color(0xa9bfce) },
+    uSunIntensity: { value: 13.0 },
+    uHorizonColor: { value: new THREE.Color(0x9db2c2) },
     uGroundColor: { value: new THREE.Color(0x55634a) } // мокрая земля
 };
 
@@ -125,13 +125,13 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromEquirectangular(envTex).texture;
 envTex.dispose();
 
-scene.fog = new THREE.FogExp2(0xa9bfce, 0.0042); // дождевая дымка (чуть реже, чтобы картинка не вымывалась)
+scene.fog = new THREE.FogExp2(0x9db2c2, 0.0042); // дождевая дымка (чуть реже, чтобы картинка не вымывалась)
 
 // --- ИНЪЕКЦИЯ АТМОСФЕРНОГО РАССЕЯНИЯ ВДАЛИ (AERIAL PERSPECTIVE) ---
 function applyAerialPerspective(mat) {
     mat.onBeforeCompile = shader => {
         shader.uniforms.uSunDir = skyUniforms.uSunDir;
-        shader.uniforms.uAerialFogColor = { value: new THREE.Color(0xa9bfce) };
+        shader.uniforms.uAerialFogColor = { value: new THREE.Color(0x9db2c2) };
         shader.uniforms.uAerialDensity = { value: 0.0042 };
         shader.vertexShader = shader.vertexShader
             .replace('#include <common>', '#include <common>\nvarying vec3 vAerialWorldPos;')
