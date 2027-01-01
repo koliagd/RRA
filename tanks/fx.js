@@ -48,6 +48,24 @@ function makeMuzzleTexture() { // звезда пламени: яркое ядр
     return new THREE.CanvasTexture(c);
 }
 const muzzleTex = makeMuzzleTexture();
+function makeDropletTexture() { // капля: вытянутое яркое ядро + мелкие спутники (читается как брызги, не как пар)
+    try {
+        const c = document.createElement('canvas'); c.width = c.height = 64;
+        const ctx = c.getContext('2d'); const img = ctx.createImageData(64, 64);
+        const blobs = [[0, 0, 20, 7, 1.0]];
+        for (let i = 0; i < 7; i++) blobs.push([(Math.random() - .5) * 1.1, (Math.random() - .5) * 1.2, 60 + Math.random() * 60, 6, .35 + Math.random() * .4]);
+        for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+            const u = (x - 31.5) / 32, v = (y - 31.5) / 32;
+            let a = 0;
+            for (const b of blobs) { const du = u - b[0], dv = v - b[1]; a += b[4] * Math.exp(-(du * du * b[2] + dv * dv * b[3])); }
+            const o = (y * 64 + x) * 4;
+            img.data[o] = 240; img.data[o + 1] = 248; img.data[o + 2] = 250; img.data[o + 3] = Math.min(1, a) * 255;
+        }
+        ctx.putImageData(img, 0, 0);
+        return new THREE.CanvasTexture(c);
+    } catch (e) { return null; }
+}
+const dropletTex = makeDropletTexture();
 const fxSprites = [];
 function spawnFxSprite(pos, opt) {
     opt = opt || {};
@@ -268,8 +286,9 @@ function updateTracks(dt) {
                     spawnFxSprite(p, { color: 0xa8946f, size: .6 + Math.random() * .5 + sn * .4, life: .6 + Math.random() * .5, opacity: .15 + sn * .18, additive: false, grow: 2.0, vel: r2.clone().multiplyScalar(side * (.7 + Math.random())).addScaledVector(f2, -.3 - Math.random() * .6).add(new THREE.Vector3(0, .7 + Math.random() * .9, 0)) });
                 }
             }
-            // Вода реки: танк идёт вброд — ГУСТЫЕ брызги у бортов, носовая пена, след за кормой.
-            // Урона от воды нет и не будет: брод ~0.55 м, танк по оси катков в воде, башня сухая.
+            // Вода реки: танк идёт вброд — брызги-капли у бортов по дугам, носовая волна, пена за кормой.
+            // (Никакого «паровоза»: капли мелкие, у самой воды, пена прозрачная.)
+            // Урона от воды нет: брод ~0.55 м, танк по оси катков в воде, башня сухая.
             {
                 const wy = riverWaterY(t.pos.x, t.pos.z);
                 const depth = wy - getGroundY(t.pos.x, t.pos.z);
@@ -277,48 +296,49 @@ function updateTracks(dt) {
                 const spd2 = t.vel ? t.vel.length() : 0;
                 const f3 = new THREE.Vector3(Math.sin(t.yaw), 0, Math.cos(t.yaw));
                 const r3 = new THREE.Vector3(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
-                const hullHalf = t.hitHalf ? Math.max(1.3, t.hitHalf.x + .35) : 1.6; // брызги рождаются СНАРУЖИ корпуса, иначе их скрывает геометрия
-                if (inWater && !t._inWater) { // въехали в воду — большой всплеск
+                const hullHalf = t.hitHalf ? Math.max(1.3, t.hitHalf.x + .35) : 1.6;
+                const spray = (pp, vel, size, op, life) => spawnFxSprite(pp, { map: dropletTex || undefined, color: 0xf2f8fa, size, life, opacity: op, additive: false, grow: .5, gravY: -9, vel });
+                if (inWater && !t._inWater) { // въехали в воду — всплеск каплями
                     t._inWater = true; t._wadeAcc = 0; t._idleSplashAcc = 0;
-                    for (let k = 0; k < 18; k++) {
+                    for (let k = 0; k < 12; k++) {
                         const side3 = k % 2 ? 1 : -1;
-                        const pp = t.pos.clone().addScaledVector(f3, -2.1 + Math.random() * 4.3).addScaledVector(r3, side3 * (hullHalf + .2));
-                        pp.y = wy + 0.22;
-                        spawnFxSprite(pp, { color: 0xffffff, size: .8 + Math.random() * .8, life: .55 + Math.random() * .35, opacity: .95, additive: false, grow: 1.1, gravY: -7, vel: r3.clone().multiplyScalar(side3 * (1.6 + Math.random() * 2)).addScaledVector(f3, (Math.random() - .4) * 1.4).add(new THREE.Vector3(0, 2.6 + Math.random() * 2.6, 0)) });
+                        const pp = t.pos.clone().addScaledVector(f3, -2 + Math.random() * 4).addScaledVector(r3, side3 * (hullHalf + .15));
+                        pp.y = wy + 0.15;
+                        spray(pp, r3.clone().multiplyScalar(side3 * (1.2 + Math.random() * 1.6)).addScaledVector(f3, (Math.random() - .4) * 1.2).add(new THREE.Vector3(0, 1.9 + Math.random() * 1.5, 0)), .4 + Math.random() * .35, .9, .4 + Math.random() * .2);
                     }
                 }
                 if (!inWater) { t._inWater = false; t._wadeAcc = 0; t._idleSplashAcc = 0; }
-                else if (spd2 > 0.5) { // на ходу: брызги с обеих сторон + нос + корма, густо и крупно
-                    t._wadeAcc = (t._wadeAcc || 0) + dt * (2.0 + spd2 * 1.6);
+                else if (spd2 > 0.5) { // на ходу: капли с бортов + нос + лёгкая пена за кормой
+                    t._wadeAcc = (t._wadeAcc || 0) + dt * (1.2 + spd2 * 1.1);
                     const sn3 = Math.min(1, spd2 / 9);
                     while (t._wadeAcc >= 1) {
                         t._wadeAcc -= 1;
                         for (const side3 of [-1, 1]) {
-                            const pp = t.pos.clone().addScaledVector(f3, -2.2 + Math.random() * 4.6).addScaledVector(r3, side3 * (hullHalf + .1 + Math.random() * .35));
-                            pp.y = wy + 0.24;
-                            spawnFxSprite(pp, { color: 0xf4fafc, size: .55 + Math.random() * .75 + sn3 * .5, life: .45 + Math.random() * .35, opacity: .92, additive: false, grow: 1.5, gravY: -7, vel: r3.clone().multiplyScalar(side3 * (1.5 + Math.random() * 1.8 + sn3 * 1.7)).addScaledVector(f3, -.6 - Math.random() * .8).add(new THREE.Vector3(0, 2.3 + Math.random() * 2.2 + sn3 * 1.8, 0)) });
+                            if (Math.random() < .25) continue;
+                            const pp = t.pos.clone().addScaledVector(f3, -2.1 + Math.random() * 4.2).addScaledVector(r3, side3 * (hullHalf + .1 + Math.random() * .3));
+                            pp.y = wy + 0.16;
+                            spray(pp, r3.clone().multiplyScalar(side3 * (1.1 + Math.random() * 1.4 + sn3 * 1.2)).addScaledVector(f3, -.4 - Math.random() * .6).add(new THREE.Vector3(0, 1.5 + Math.random() * 1.4 + sn3 * .8, 0)), .32 + Math.random() * .35 + sn3 * .2, .85, .35 + Math.random() * .2);
                         }
-                        const sb = Math.random() < .5 ? -1 : 1; // носовая волна у форштевня
-                        const pb = t.pos.clone().addScaledVector(f3, 2.0 + Math.random() * .9).addScaledVector(r3, sb * (.3 + Math.random() * .8));
-                        pb.y = wy + 0.16;
-                        spawnFxSprite(pb, { color: 0xffffff, size: .9 + Math.random() * .9, life: .5 + Math.random() * .25, opacity: .8, additive: false, grow: 2.0, gravY: -5, vel: f3.clone().multiplyScalar(1.1 + Math.random()).addScaledVector(r3, sb * (1.2 + Math.random())).add(new THREE.Vector3(0, .8 + Math.random() * .8, 0)) });
-                        const pw = t.pos.clone().addScaledVector(f3, -2.7 - Math.random() * 1.6).addScaledVector(r3, (Math.random() - .5) * 1.7); // пена за кормой
-                        pw.y = wy + 0.1;
-                        spawnFxSprite(pw, { color: 0xeaf4f2, size: .9 + Math.random() * 1.1, life: .8 + Math.random() * .5, opacity: .55, additive: false, grow: 2.6, vel: f3.clone().multiplyScalar(-.6).add(new THREE.Vector3(0, .25, 0)) });
+                        if (Math.random() < .7) { // носовая волна
+                            const sb = Math.random() < .5 ? -1 : 1;
+                            const pb = t.pos.clone().addScaledVector(f3, 2.0 + Math.random() * .7).addScaledVector(r3, sb * (.3 + Math.random() * .7));
+                            pb.y = wy + 0.1;
+                            spray(pb, f3.clone().multiplyScalar(.9 + Math.random() * .8).addScaledVector(r3, sb * (1 + Math.random())).add(new THREE.Vector3(0, .6 + Math.random() * .6, 0)), .4 + Math.random() * .3, .7, .35 + Math.random() * .15);
+                        }
+                        if (Math.random() < .8) { // пена за кормой — небольшая и прозрачная
+                            const pw = t.pos.clone().addScaledVector(f3, -2.6 - Math.random() * 1.3).addScaledVector(r3, (Math.random() - .5) * 1.6);
+                            pw.y = wy + 0.06;
+                            spawnFxSprite(pw, { color: 0xe8f2ee, size: .5 + Math.random() * .4, life: .55 + Math.random() * .3, opacity: .3, additive: false, grow: 1.4, vel: f3.clone().multiplyScalar(-.5).add(new THREE.Vector3(0, .12, 0)) });
+                        }
                     }
-                } else { // стоит в воде: редкие всплески у бортов и пена, чтобы вода «жила»
+                } else { // стоит в воде: изредка капли у бортов
                     t._idleSplashAcc = (t._idleSplashAcc || 0) + dt;
-                    if (t._idleSplashAcc > 0.32) {
+                    if (t._idleSplashAcc > 0.45) {
                         t._idleSplashAcc = 0;
                         const side3 = Math.random() < .5 ? -1 : 1;
-                        const pp = t.pos.clone().addScaledVector(f3, -2 + Math.random() * 4).addScaledVector(r3, side3 * (hullHalf + .15));
-                        pp.y = wy + 0.18;
-                        spawnFxSprite(pp, { color: 0xf4fafc, size: .7 + Math.random() * .7, life: .5 + Math.random() * .3, opacity: .85, additive: false, grow: 1.6, gravY: -7, vel: r3.clone().multiplyScalar(side3 * (1.2 + Math.random() * 1.2)).add(new THREE.Vector3(0, 1.8 + Math.random() * 1.6, 0)) });
-                        if (Math.random() < .6) {
-                            const pw = t.pos.clone().addScaledVector(f3, -2.6 - Math.random() * 1.4).addScaledVector(r3, (Math.random() - .5) * 1.8);
-                            pw.y = wy + 0.08;
-                            spawnFxSprite(pw, { color: 0xeaf4f2, size: 1.0 + Math.random() * .9, life: .9 + Math.random() * .5, opacity: .45, additive: false, grow: 2.4, vel: new THREE.Vector3(0, .12, 0) });
-                        }
+                        const pp = t.pos.clone().addScaledVector(f3, -1.8 + Math.random() * 3.6).addScaledVector(r3, side3 * (hullHalf + .12));
+                        pp.y = wy + 0.12;
+                        spray(pp, r3.clone().multiplyScalar(side3 * (1 + Math.random())).add(new THREE.Vector3(0, 1.4 + Math.random() * 1.1, 0)), .35 + Math.random() * .3, .8, .35 + Math.random() * .15);
                     }
                 }
             }

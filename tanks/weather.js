@@ -252,7 +252,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 vec2 ruv = clamp(rawUv, 0.002, 0.998);
                 vec3 refl = texture2D(tReflect, ruv).rgb;
                 float rl = dot(refl, vec3(0.299, 0.587, 0.114));
-                refl = mix(vec3(rl), refl, 0.72) * vec3(1.04, 0.99, 0.92); // небо в отражении серо-тёплое, цвета избушек/танков читаются
+                refl = mix(vec3(rl), refl, 0.62) * vec3(1.03, 0.99, 0.94); // небо в отражении серо-тёплое, цвета избушек/танков читаются
                 vec3 V = normalize(cameraPosition - wp);
                 // За краями зеркального кадра clamp мажет кромкой (бежевой землёй) — на скользящих углах
                 // это и было «пропавшим отражением». Подменяем процедурным небом по отражённому лучу.
@@ -260,7 +260,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                             * smoothstep(-0.02, 0.10, rawUv.y) * (1.0 - smoothstep(0.90, 1.02, rawUv.y));
                 if (proj.w <= 0.0) edgeF = 0.0;
                 vec3 Rr = normalize(vec3(-V.x, abs(V.y), -V.z));
-                vec3 skyFallback = mix(vec3(0.50, 0.57, 0.63), vec3(0.19, 0.27, 0.39), pow(clamp(Rr.y, 0.0, 1.0), 0.55));
+                vec3 skyFallback = mix(vec3(0.47, 0.53, 0.58), vec3(0.23, 0.29, 0.35), pow(clamp(Rr.y, 0.0, 1.0), 0.55));
                 refl = mix(skyFallback, refl, edgeF);
                 float fres = pow(1.0 - max(V.y, 0.0), 3.0);
                 float reflective = clamp(uBaseRefl + (0.95 - uBaseRefl) * fres, 0.0, 0.95);
@@ -297,7 +297,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
 // Лужи: плоские места без склона и выше пруда, тот же материал с мягкой кромкой.
 const puddleGroup = new THREE.Group();
 scene.add(puddleGroup);
-const mPuddle = makeWaterMaterial(0.44, 1);
+const mPuddle = makeWaterMaterial(0.42, 1);
 for (let i = 0; i < 44; i++) {
     let x = 0, z = 0, y = 0, rad = 2, sy = 0.8, ok = false;
     for (let tr = 0; tr < 8 && !ok; tr++) {
@@ -363,7 +363,7 @@ const riverMesh = (() => {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
-    const m = new THREE.Mesh(g, makeWaterMaterial(0.52, 2));
+    const m = new THREE.Mesh(g, makeWaterMaterial(0.46, 2));
     m.renderOrder = 1;
     m.frustumCulled = false;
     scene.add(m);
@@ -413,7 +413,7 @@ function updateWaterReflection() {
 // --- ТУМАН сухой дымкой: большие мягкие спрайты у земли ---
 const mists = [];
 for (let i = 0; i < 12; i++) {
-    const mat = new THREE.SpriteMaterial({ map: glowTex, color: 0xc7d3dd, transparent: true, opacity: 0.03 + Math.random() * 0.03, depthWrite: false });
+    const mat = new THREE.SpriteMaterial({ map: glowTex, color: 0xc7d3dd, transparent: true, opacity: 0.012 + Math.random() * 0.02, depthWrite: false });
     const sp = new THREE.Sprite(mat);
     const size = 18 + Math.random() * 16;
     sp.scale.set(size, size * 0.4, 1);
