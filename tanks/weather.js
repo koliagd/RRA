@@ -252,8 +252,8 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 float fres = pow(1.0 - max(V.y, 0.0), 3.0);
                 float reflective = clamp(uBaseRefl + (0.95 - uBaseRefl) * fres, 0.0, 0.95);
                 vec3 deep = vec3(0.052, 0.044, 0.033);
-                float patch = sin(wp.x * 0.55 + sin(wp.z * 0.40) * 1.7) * sin(wp.z * 0.50 + sin(wp.x * 0.35) * 1.3);
-                deep *= 0.86 + 0.20 * patch; // пятна светлее/темнее: поверхность не монотонная
+                float patchN = sin(wp.x * 0.55 + sin(wp.z * 0.40) * 1.7) * sin(wp.z * 0.50 + sin(wp.x * 0.35) * 1.3);
+                deep *= 0.86 + 0.20 * patchN; // пятна светлее/темнее: поверхность не монотонная (имя не patch: это ключевое слово GLSL ES 3.0)
                 float alpha = 0.82;
                 if (uEdgeFade > 0.5) {
                     float d = length(vUv - 0.5) * 2.0;

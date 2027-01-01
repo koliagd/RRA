@@ -95,7 +95,7 @@ const cameraRig = (() => {
     function rotate(dx, dy) {
         const sens = sniper ? 0.0022 : 0.0042;
         yaw -= dx * sens;
-        pitch = Math.max(sniper ? -0.85 : -0.08, Math.min(sniper ? 0 : 0.68, pitch + dy * sens)); // вверх в прицеле можно, вниз — нет: ствол не опускается, луч с ним не рассинхронивается
+        pitch = Math.max(sniper ? -0.85 : -0.08, Math.min(0.68, pitch + dy * sens)); // в прицеле луч ходит вверх и вниз за стволом (ствол в прицеле опускается, PR-фикс); без прицела вниз можно смотреть, но ствол не опускается
     }
 
     el.addEventListener('mousedown', e => {
