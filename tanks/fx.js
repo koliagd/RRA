@@ -227,4 +227,38 @@ function spawnImpactSparks(pos, dir) {
         spawnFxSprite(pos, { color: new THREE.Color(0xffd9a0).multiplyScalar(1.8), size: 0.32, life: 0.22, opacity: 0.9, vel: v });
     }
 }
-function updateFx(dt) { updateFxSprites(dt); updateFlashLights(dt); updateMuzzleCones(dt); updateShockwaves(dt); updateDamageSmoke(dt); }
+const trackPatches = [];
+const trackGeo = new THREE.PlaneGeometry(0.55, 1.35); trackGeo.rotateX(-Math.PI / 2);
+function stampTracks(t) { // отпечаток под обе гусеницы в текущей позиции/курсе танка
+    const fwd = new THREE.Vector3(Math.sin(t.yaw), 0, Math.cos(t.yaw));
+    const right = new THREE.Vector3(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
+    const off = t.hitHalf ? Math.max(.6, t.hitHalf.x - .35) : .95;
+    for (const s of [-1, 1]) {
+        if (trackPatches.length >= 700) { const old = trackPatches.shift(); scene.remove(old.mesh); old.mesh.material.dispose(); }
+        const mat = new THREE.MeshBasicMaterial({ color: 0x2b241c, transparent: true, opacity: .38, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+        const m = new THREE.Mesh(trackGeo, mat);
+        const p = t.pos.clone().addScaledVector(right, s * off).addScaledVector(fwd, -1.2);
+        p.y = getGroundY(p.x, p.z) + .04;
+        m.position.copy(p); m.rotation.y = t.yaw; m.renderOrder = 1;
+        scene.add(m);
+        trackPatches.push({ mesh: m, life: 0, maxLife: 26 });
+    }
+}
+function updateTracks(dt) {
+    if (typeof allTanks !== 'undefined') {
+        for (const t of allTanks) {
+            if (!t.alive || !t.pos) { t._trackPrev = null; continue; }
+            if (!t._trackPrev) { t._trackPrev = t.pos.clone(); continue; }
+            t._trackAcc = (t._trackAcc || 0) + t.pos.distanceTo(t._trackPrev);
+            t._trackPrev.copy(t.pos);
+            if (t._trackAcc > .85 && t.vel && t.vel.length() > .8) { t._trackAcc = 0; stampTracks(t); }
+        }
+    }
+    for (let i = trackPatches.length - 1; i >= 0; i--) {
+        const p = trackPatches[i]; p.life += dt;
+        const k = p.life / p.maxLife;
+        if (k >= 1) { scene.remove(p.mesh); p.mesh.material.dispose(); trackPatches.splice(i, 1); continue; }
+        p.mesh.material.opacity = .38 * (1 - k);
+    }
+}
+function updateFx(dt) { updateFxSprites(dt); updateFlashLights(dt); updateMuzzleCones(dt); updateShockwaves(dt); updateDamageSmoke(dt); updateTracks(dt); }
