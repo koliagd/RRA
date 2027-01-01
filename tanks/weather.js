@@ -2,36 +2,83 @@
 // Классические скрипты с общей областью видимости: порядок тегов в boom-tanks.html важен, не переставлять.
 const WIND = new THREE.Vector3(1.6, 0, 0.7); // ветер сносит дождь и туман
 
-// --- ДОЖДЬ: линии-капли вокруг камеры ---
+// --- ДОЖДЬ: полосы-капли вдоль вектора скорости (motion streaks), квады на камеру ---
+// Приёмы (Three.js rain guides / Garg & Nayar): дождь виден полосами из-за выдержки,
+// ближние капли шире и прозрачнее, дальние тоньше и растворяются в дымке; порывы ветра
+// меняют наклон; брызги рождаются там, куда капля реально долетела (земля, лужи, крыши).
 const isCoarseWeather = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-const RAIN_N = isCoarseWeather ? 550 : 950;
+const RAIN_N = isCoarseWeather ? 650 : 1150;
 const RAIN_BOX = 70, RAIN_H = 30;
-const rainPositions = new Float32Array(RAIN_N * 2 * 3);
+const rainPositions = new Float32Array(RAIN_N * 6 * 3);
+const rainColors = new Float32Array(RAIN_N * 6 * 4);
+const rainUvs = new Float32Array(RAIN_N * 6 * 2);
 const rainDrops = [];
-for (let i = 0; i < RAIN_N; i++) {
-    rainDrops.push({
-        x: (Math.random() - 0.5) * RAIN_BOX,
-        y: Math.random() * RAIN_H,
-        z: (Math.random() - 0.5) * RAIN_BOX,
-        speed: 19 + Math.random() * 7
-    });
+{
+    const uvPat = [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]; // хвост→голова, слева→справа
+    for (let i = 0; i < RAIN_N; i++) {
+        rainDrops.push({
+            x: (Math.random() - 0.5) * RAIN_BOX,
+            y: Math.random() * RAIN_H,
+            z: (Math.random() - 0.5) * RAIN_BOX,
+            speed: 17 + Math.random() * 10,
+            shade: 0.75 + Math.random() * 0.45,
+            wob: Math.random() * Math.PI * 2
+        });
+        const uo = i * 12;
+        for (let v = 0; v < 6; v++) { rainUvs[uo + v * 2] = uvPat[v][0]; rainUvs[uo + v * 2 + 1] = uvPat[v][1]; }
+    }
 }
 const rainGeo = new THREE.BufferGeometry();
-const rainPosAttr = new THREE.BufferAttribute(rainPositions, 3);
-rainPosAttr.setUsage(THREE.DynamicDrawUsage);
+const rainPosAttr = new THREE.BufferAttribute(rainPositions, 3); rainPosAttr.setUsage(THREE.DynamicDrawUsage);
+const rainColAttr = new THREE.BufferAttribute(rainColors, 4); rainColAttr.setUsage(THREE.DynamicDrawUsage);
 rainGeo.setAttribute('position', rainPosAttr);
-const rainMesh = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0xbdd2e2, transparent: true, opacity: 0.33 }));
+rainGeo.setAttribute('aColor', rainColAttr);
+rainGeo.setAttribute('uv', new THREE.BufferAttribute(rainUvs, 2));
+const rainMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { uColor: { value: new THREE.Color(0xcfe0ee) } },
+    vertexShader: `
+        attribute vec4 aColor;
+        varying vec2 vUv; varying vec4 vColor;
+        void main() { vUv = uv; vColor = aColor; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+    `,
+    fragmentShader: `
+        uniform vec3 uColor;
+        varying vec2 vUv; varying vec4 vColor;
+        void main() {
+            float along = smoothstep(0.0, 0.30, vUv.y) * smoothstep(1.0, 0.60, vUv.y);
+            float across = sin(vUv.x * 3.14159);
+            float a = vColor.a * along * (0.30 + 0.70 * across);
+            if (a < 0.004) discard;
+            gl_FragColor = vec4(uColor * vColor.rgb, a);
+            #include <tonemapping_fragment>
+            #include <encodings_fragment>
+        }
+    `
+});
+const rainMesh = new THREE.Mesh(rainGeo, rainMat);
 rainMesh.frustumCulled = false;
 scene.add(rainMesh);
 
+function smoothstepJs(a, b, x) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
+// Пол, на который долетает капля: рельеф + крыши избушек и кроны деревьев (obstacles.h).
+function rainFloorY(x, z) {
+    let y = getGroundY(x, z);
+    for (const o of obstacles) if (Math.abs(x - o.x) <= o.hw && Math.abs(z - o.z) <= o.hd && o.h > y) y = o.h;
+    return y;
+}
+let rainTime = 0;
 function updateRain(dt, focus) {
-    const slantX = WIND.x * 0.045, slantZ = WIND.z * 0.045, len = 0.85;
+    rainTime += dt;
+    const gust = 1 + 0.35 * Math.sin(rainTime * 0.7) + 0.18 * Math.sin(rainTime * 1.73 + 1.3); // порывы: наклон плавает
+    const windX = WIND.x * gust, windZ = WIND.z * gust;
+    const cam = camera.position;
     for (let i = 0; i < RAIN_N; i++) {
         const d = rainDrops[i];
         d.y -= d.speed * dt;
-        d.x += WIND.x * dt;
-        d.z += WIND.z * dt;
-        if (d.y < getGroundY(d.x, d.z) + 0.1) {
+        d.x += windX * dt;
+        d.z += windZ * dt;
+        if (d.y < rainFloorY(d.x, d.z) + 0.08) {
             d.y += RAIN_H;
             d.x = focus.x + (Math.random() - 0.5) * RAIN_BOX;
             d.z = focus.z + (Math.random() - 0.5) * RAIN_BOX;
@@ -40,32 +87,87 @@ function updateRain(dt, focus) {
         if (dx > RAIN_BOX / 2) d.x -= RAIN_BOX; else if (dx < -RAIN_BOX / 2) d.x += RAIN_BOX;
         let dz = d.z - focus.z;
         if (dz > RAIN_BOX / 2) d.z -= RAIN_BOX; else if (dz < -RAIN_BOX / 2) d.z += RAIN_BOX;
-        const o = i * 6;
-        rainPositions[o] = d.x - slantX * len; rainPositions[o + 1] = d.y + len; rainPositions[o + 2] = d.z - slantZ * len;
-        rainPositions[o + 3] = d.x; rainPositions[o + 4] = d.y; rainPositions[o + 5] = d.z;
+
+        const toCamX = cam.x - d.x, toCamY = cam.y - d.y, toCamZ = cam.z - d.z;
+        const dist = Math.sqrt(toCamX * toCamX + toCamY * toCamY + toCamZ * toCamZ) + 0.001;
+        // направление полёта капли (ветер + гравитация)
+        let vx = windX, vy = -d.speed, vz = windZ;
+        const vl = Math.sqrt(vx * vx + vy * vy + vz * vz); vx /= vl; vy /= vl; vz /= vl;
+        // сторона квада: перпендикуляр полёту и взгляду на каплю (цилиндрический билборд)
+        let sx = vy * toCamZ - vz * toCamY, sy = vz * toCamX - vx * toCamZ, sz = vx * toCamY - vy * toCamX;
+        const sl = Math.sqrt(sx * sx + sy * sy + sz * sz);
+        if (sl > 1e-5) { sx /= sl; sy /= sl; sz /= sl; } else { sx = 1; sy = 0; sz = 0; }
+        const len = Math.min(2.1, Math.max(0.75, 0.5 + d.speed * 0.028 + dist * 0.010)); // выдержка: полоса растёт со скоростью и дистанцией
+        const wid = Math.min(0.045, Math.max(0.010, dist * 0.0028)) * (0.65 + d.shade * 0.35);
+        const tx = d.x - vx * len, ty = d.y - vy * len, tz = d.z - vz * len; // хвост полосы
+        // глубина: вплотную к камере капли растворяются, дальние тонут в дымке
+        const env = smoothstepJs(1.2, 4.5, dist) * (1 - 0.75 * smoothstepJs(28, 68, dist));
+        const alpha = (0.10 + 0.17 * d.shade) * env * (0.85 + 0.15 * Math.sin(rainTime * 3 + d.wob));
+        const o = i * 18, co = i * 24, hw = wid / 2;
+        // A хвост-слева, B хвост-справа, C голова-справа, D голова-слева; треугольники ABC, ACD
+        rainPositions[o] = tx - sx * hw; rainPositions[o + 1] = ty - sy * hw; rainPositions[o + 2] = tz - sz * hw;
+        rainPositions[o + 3] = tx + sx * hw; rainPositions[o + 4] = ty + sy * hw; rainPositions[o + 5] = tz + sz * hw;
+        rainPositions[o + 6] = d.x + sx * hw; rainPositions[o + 7] = d.y + sy * hw; rainPositions[o + 8] = d.z + sz * hw;
+        rainPositions[o + 9] = tx - sx * hw; rainPositions[o + 10] = ty - sy * hw; rainPositions[o + 11] = tz - sz * hw;
+        rainPositions[o + 12] = d.x + sx * hw; rainPositions[o + 13] = d.y + sy * hw; rainPositions[o + 14] = d.z + sz * hw;
+        rainPositions[o + 15] = d.x - sx * hw; rainPositions[o + 16] = d.y - sy * hw; rainPositions[o + 17] = d.z - sz * hw;
+        for (let v = 0; v < 6; v++) {
+            rainColors[co + v * 4] = d.shade; rainColors[co + v * 4 + 1] = d.shade;
+            rainColors[co + v * 4 + 2] = d.shade; rainColors[co + v * 4 + 3] = alpha;
+        }
     }
     rainPosAttr.needsUpdate = true;
+    rainColAttr.needsUpdate = true;
 }
 
-// --- БРЫЗГИ ДОЖДЯ: расходящиеся кольца по земле вокруг камеры ---
+// --- БРЫЗГИ ДОЖДЯ: мягкие расходящиеся кольца; часть — по лужам и пруду ---
+const puddleData = [];
+function makeSplashTexture() {
+    try {
+        const c = document.createElement('canvas'); c.width = c.height = 64;
+        const ctx = c.getContext('2d');
+        const img = ctx.createImageData(64, 64);
+        for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+            const dx = (x - 31.5) / 32, dy = (y - 31.5) / 32, r = Math.sqrt(dx * dx + dy * dy);
+            const ring = Math.exp(-Math.pow((r - 0.62) / 0.13, 2));
+            const inner = Math.exp(-r * r * 16) * 0.22;
+            const a = Math.max(0, Math.min(1, ring + inner)) * (r < 1 ? 1 : 0);
+            const o = (y * 64 + x) * 4;
+            img.data[o] = 216; img.data[o + 1] = 233; img.data[o + 2] = 245; img.data[o + 3] = a * 255;
+        }
+        ctx.putImageData(img, 0, 0);
+        return new THREE.CanvasTexture(c);
+    } catch (e) { return null; }
+}
+const splashTex = makeSplashTexture();
 const SPLASH_N = 60;
-const splashGeo = new THREE.RingGeometry(0.62, 1.0, 12);
-splashGeo.rotateX(-Math.PI / 2);
+const splashPlaneGeo = new THREE.PlaneGeometry(2, 2); splashPlaneGeo.rotateX(-Math.PI / 2);
+const splashRingGeo = new THREE.RingGeometry(0.55, 0.8, 14); splashRingGeo.rotateX(-Math.PI / 2);
 const splashes = [];
 for (let i = 0; i < SPLASH_N; i++) {
-    const mat = new THREE.MeshBasicMaterial({ color: 0xcfe0ec, transparent: true, opacity: 0, depthWrite: false });
-    const mesh = new THREE.Mesh(splashGeo, mat);
+    const mat = new THREE.MeshBasicMaterial({ map: splashTex || undefined, color: 0xd6e6f2, transparent: true, opacity: 0, depthWrite: false });
+    const mesh = new THREE.Mesh(splashTex ? splashPlaneGeo : splashRingGeo, mat);
     mesh.frustumCulled = false;
+    mesh.renderOrder = 3;
     scene.add(mesh);
     splashes.push({ mesh, life: 0, maxLife: 0.35, size: 0.25 });
 }
 function respawnSplash(s, focus) {
-    const ang = Math.random() * Math.PI * 2, rad = Math.sqrt(Math.random()) * 26;
-    const x = focus.x + Math.cos(ang) * rad, z = focus.z + Math.sin(ang) * rad;
-    s.mesh.position.set(x, getGroundY(x, z) + 0.05, z);
+    let x, y, z;
+    if (puddleData.length && Math.random() < 0.45) {
+        const pd = puddleData[Math.floor(Math.random() * puddleData.length)];
+        const ang = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random() * 0.7);
+        x = pd.x + Math.cos(ang) * rr * pd.r * pd.sx; z = pd.z + Math.sin(ang) * rr * pd.r * pd.syz;
+        y = pd.y + 0.02; s.size = 0.10 + Math.random() * 0.15;
+    } else {
+        const ang = Math.random() * Math.PI * 2, rad = Math.sqrt(Math.random()) * 30;
+        x = focus.x + Math.cos(ang) * rad; z = focus.z + Math.sin(ang) * rad;
+        y = rainFloorY(x, z) + 0.03; s.size = 0.13 + Math.random() * 0.19;
+    }
+    s.mesh.position.set(x, y, z);
+    s.mesh.rotation.y = Math.random() * Math.PI;
     s.maxLife = 0.28 + Math.random() * 0.2;
-    s.life = Math.random() * s.maxLife; // рассинхронизация фаз
-    s.size = 0.14 + Math.random() * 0.22;
+    s.life = Math.random() * s.maxLife;
 }
 splashes.forEach(s => respawnSplash(s, camera.position));
 function updateSplashes(dt) {
@@ -73,32 +175,170 @@ function updateSplashes(dt) {
         s.life += dt;
         if (s.life >= s.maxLife) respawnSplash(s, camera.position);
         const k = s.life / s.maxLife;
-        const sc = s.size * (0.45 + k * 1.9);
-        s.mesh.scale.set(sc, 1, sc);
-        s.mesh.material.opacity = 0.5 * (1 - k);
+        const sc = s.size * (0.5 + k * 1.7);
+        s.mesh.scale.set(sc, 1, sc * (0.75 + (s.size - 0.1) * 0.4));
+        s.mesh.material.opacity = 0.55 * Math.pow(1 - k, 1.4);
     }
 }
 
-// --- ЛУЖИ: почти зеркальные диски, отражают небо ---
+// --- ВОДА: planar reflection (один проход в полразрешения) + пруд в низинах + лужи ---
+// Зеркальная камера под плоскостью воды; проекционные координаты в шейдере дают
+// настоящие отражения танков/избушек/неба. Рябь от дождя — процедурный шум в UV,
+// отражение смешивается по Френелю, края луж мягко растворяются в мокрую землю.
+const WATER_Y = -0.32;
+const reflectionRT = new THREE.WebGLRenderTarget(isCoarseWeather ? 512 : 768, isCoarseWeather ? 512 : 768, {
+    minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter
+});
+const reflCamera = new THREE.PerspectiveCamera(camera.fov, camera.aspect, 0.2, 600);
+const waterShared = {
+    tReflect: { value: reflectionRT.texture },
+    uTexMatrix: { value: new THREE.Matrix4() },
+    uTime: { value: 0 }
+};
+const reflBias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
+const reflClipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -WATER_Y);
+const waterRefl = { rt: reflectionRT, frames: 0 };
+let reflFrame = 0;
+const _reflDir = new THREE.Vector3(), _reflTarget = new THREE.Vector3(), _reflUp = new THREE.Vector3();
+
+function makeWaterMaterial(baseRefl, edgeFade) {
+    return new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false,
+        uniforms: {
+            tReflect: waterShared.tReflect, uTexMatrix: waterShared.uTexMatrix, uTime: waterShared.uTime,
+            uBaseRefl: { value: baseRefl }, uEdgeFade: { value: edgeFade },
+            uFogColor: { value: new THREE.Color(0xb7c6d2) }
+        },
+        vertexShader: `
+            uniform mat4 uTexMatrix;
+            varying vec3 vWorldPos;
+            varying vec4 vProj;
+            varying vec2 vUv;
+            void main() {
+                vUv = uv;
+                vec4 wp = modelMatrix * vec4(position, 1.0);
+                vWorldPos = wp.xyz;
+                vProj = uTexMatrix * wp;
+                gl_Position = projectionMatrix * viewMatrix * wp;
+            }
+        `,
+        fragmentShader: `
+            uniform sampler2D tReflect;
+            uniform float uTime, uBaseRefl, uEdgeFade;
+            uniform vec3 uFogColor;
+            varying vec3 vWorldPos;
+            varying vec4 vProj;
+            varying vec2 vUv;
+            void main() {
+                vec3 wp = vWorldPos;
+                vec2 ripple = vec2(
+                    sin(wp.x * 1.35 + uTime * 1.25) + sin(wp.x * 0.45 - wp.z * 0.70 + uTime * 0.65),
+                    sin(wp.z * 1.50 - uTime * 1.05) + sin(wp.z * 0.55 + wp.x * 0.60 - uTime * 0.80));
+                vec2 cell = fract(wp.xz * 1.4 + vec2(uTime * 0.13, uTime * 0.09)) - 0.5;
+                float ring = sin(length(cell) * 28.0 - uTime * 7.0) * 0.5 + 0.5;
+                ripple += vec2(ring - 0.5) * 0.45;
+                vec4 proj = vProj;
+                proj.xy += ripple * 0.0032 * proj.w;
+                vec2 ruv = clamp(proj.xy / max(proj.w, 0.0001), 0.002, 0.998);
+                vec3 refl = texture2D(tReflect, ruv).rgb;
+                vec3 V = normalize(cameraPosition - wp);
+                float fres = pow(1.0 - max(V.y, 0.0), 3.0);
+                float reflective = clamp(uBaseRefl + (1.0 - uBaseRefl) * fres, 0.0, 1.0);
+                vec3 deep = vec3(0.045, 0.060, 0.052);
+                float alpha = 0.94;
+                if (uEdgeFade > 0.5) {
+                    float d = length(vUv - 0.5) * 2.0;
+                    float ef = smoothstep(1.0, 0.68, d);
+                    alpha *= ef;
+                    deep *= mix(0.55, 1.0, ef); // тёмная мокрая кромка
+                }
+                vec3 col = mix(deep, refl * 0.92, reflective);
+                float dist = length(cameraPosition - wp);
+                float fogF = 1.0 - exp(-0.0052 * 0.0052 * dist * dist);
+                col = mix(col, uFogColor, clamp(fogF, 0.0, 1.0));
+                gl_FragColor = vec4(col, alpha);
+                #include <tonemapping_fragment>
+                #include <encodings_fragment>
+            }
+        `
+    });
+}
+
+// Пруд: одна плоскость на уровне низин — берега рисует сам рельеф.
+const pondMesh = new THREE.Mesh(new THREE.PlaneGeometry(ARENA, ARENA).rotateX(-Math.PI / 2), makeWaterMaterial(0.34, 0));
+pondMesh.position.y = WATER_Y;
+pondMesh.renderOrder = 1;
+pondMesh.frustumCulled = false;
+scene.add(pondMesh);
+
+// Лужи: плоские места без склона и выше пруда, тот же материал с мягкой кромкой.
 const puddleGroup = new THREE.Group();
 scene.add(puddleGroup);
-const mPuddle = new THREE.MeshPhysicalMaterial({
-    color: 0x323e46, roughness: 0.06, metalness: 0.0,
-    clearcoat: 1.0, clearcoatRoughness: 0.06,
-    envMapIntensity: 2.0, transparent: true, opacity: 0.88
-});
-applyAerialPerspective(mPuddle);
+const mPuddle = makeWaterMaterial(0.42, 1);
 for (let i = 0; i < 26; i++) {
-    const rad = 1.3 + Math.random() * 2.1;
-    const x = (Math.random() - 0.5) * (ARENA - 14);
-    const z = (Math.random() - 0.5) * (ARENA - 14);
-    const p = new THREE.Mesh(new THREE.CircleGeometry(rad, 22), mPuddle);
+    let x = 0, z = 0, y = 0, rad = 2, sy = 0.8, ok = false;
+    for (let tr = 0; tr < 8 && !ok; tr++) {
+        rad = 1.3 + Math.random() * 2.0;
+        sy = 0.6 + Math.random() * 0.5;
+        x = (Math.random() - 0.5) * (ARENA - 14);
+        z = (Math.random() - 0.5) * (ARENA - 14);
+        y = getGroundY(x, z);
+        ok = y > WATER_Y + 0.06;
+        if (ok) {
+            for (const p of [[x + rad, z], [x - rad, z], [x, z + rad * sy], [x, z - rad * sy]]) {
+                const hy = getGroundY(p[0], p[1]);
+                if (hy < y - 0.28 || hy < WATER_Y + 0.02) { ok = false; break; }
+            }
+        }
+    }
+    const p = new THREE.Mesh(new THREE.CircleGeometry(rad, 26), mPuddle);
     p.rotation.x = -Math.PI / 2;
     p.rotation.z = Math.random() * Math.PI;
-    p.scale.set(1, 0.6 + Math.random() * 0.5, 1);
-    p.position.set(x, getGroundY(x, z) + 0.045, z);
-    p.receiveShadow = true;
+    p.scale.set(1, sy, 1);
+    p.position.set(x, y + 0.045, z);
+    p.renderOrder = 2;
     puddleGroup.add(p);
+    puddleData.push({ x, z, y: y + 0.045, r: rad, sx: 1, syz: sy });
+}
+
+function updateWaterReflection() {
+    const lvl = (typeof FX !== 'undefined' && FX) ? FX.level : null;
+    const interval = isCoarseWeather ? 4 : (lvl === 'performance' ? 3 : 2);
+    reflFrame++;
+    if (reflFrame % interval !== 0) return;
+    camera.getWorldDirection(_reflDir);
+    reflCamera.fov = camera.fov;
+    reflCamera.aspect = camera.aspect;
+    reflCamera.updateProjectionMatrix();
+    reflCamera.position.set(camera.position.x, 2 * WATER_Y - camera.position.y, camera.position.z);
+    _reflTarget.copy(camera.position).addScaledVector(_reflDir, 12);
+    _reflTarget.y = 2 * WATER_Y - _reflTarget.y;
+    _reflUp.set(camera.up.x, -camera.up.y, camera.up.z);
+    reflCamera.up.copy(_reflUp);
+    reflCamera.lookAt(_reflTarget);
+    reflCamera.updateMatrixWorld();
+    waterShared.uTexMatrix.value.copy(reflBias).multiply(reflCamera.projectionMatrix).multiply(reflCamera.matrixWorldInverse);
+    const hidden = [pondMesh, puddleGroup, rainMesh];
+    mists.forEach(sp => hidden.push(sp));
+    splashes.forEach(s => hidden.push(s.mesh));
+    const prevVis = hidden.map(o => o.visible);
+    hidden.forEach(o => o.visible = false);
+    const prevTone = renderer.toneMapping;
+    const prevClip = renderer.clippingPlanes;
+    const prevShadow = renderer.shadowMap ? renderer.shadowMap.autoUpdate : null;
+    try {
+        renderer.toneMapping = THREE.NoToneMapping;
+        if ('clippingPlanes' in renderer) renderer.clippingPlanes = [reflClipPlane];
+        if (renderer.shadowMap) renderer.shadowMap.autoUpdate = false; // тени прошлого кадра в размытом отражении не видны
+        renderer.setRenderTarget(reflectionRT);
+        renderer.render(scene, reflCamera);
+    } catch (e) { /* отражение опционально */ }
+    try { renderer.setRenderTarget(null); } catch (e) {}
+    renderer.toneMapping = prevTone;
+    if ('clippingPlanes' in renderer) renderer.clippingPlanes = prevClip || [];
+    if (renderer.shadowMap && prevShadow !== null) renderer.shadowMap.autoUpdate = prevShadow;
+    hidden.forEach((o, i) => { o.visible = prevVis[i]; });
+    waterRefl.frames++;
 }
 
 // --- ТУМАН сухой дымкой: большие мягкие спрайты у земли ---
@@ -193,7 +433,9 @@ function updateLightning(dt) {
 
 function updateWeather(dt) {
     const focus = camera.position;
+    waterShared.uTime.value += dt;
     updateRain(dt, focus);
+    updateWaterReflection();
     updateSplashes(dt);
     updateMist(dt, focus);
     updateLightning(dt);
