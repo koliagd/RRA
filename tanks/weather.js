@@ -236,7 +236,6 @@ function makeWaterMaterial(baseRefl, edgeFade) {
         vertexShader: `
             uniform mat4 uTexMatrix;
             uniform float uPlaneY, uTime, uWaveAmp, uEdgeFade;
-            uniform vec4 uTanks[6];
             varying vec3 vWorldPos;
             varying vec4 vProj;
             varying vec2 vUv;
@@ -248,30 +247,16 @@ function makeWaterMaterial(baseRefl, edgeFade) {
             void main() {
                 vUv = uv;
                 vec4 wp = modelMatrix * vec4(position, 1.0);
-                // ПРИЧИНА ПОЛОС (найдена): vProj для отражения считался от СМЕЩЁННОЙ точки —
-                // высота волны уезжала в проекцию, и отражение сэмплировалось бандами по контурам высоты.
-                // Проекцию и мировую позицию считаем от НЕсмещённой поверхности, смещаем только финальный gl_Position.
+                // Откат шагов 2–3: вершинного смещения от танков НЕТ — полосы возвращались именно с ним,
+                // ни порядок проекции (шаг 3а), ни плотная сетка (шаг 3б) не помогли. Геометрия — буквальный шаг 1:
+                // шага 1: с ней полос не было. Проекцию считаем от неподвижной поверхности (отражение
+                // стабильно), волну добавляем только в финальную позицию. Реакция на танк — фрагментный шейдер.
                 vec4 rp = wp;
                 rp.y = 2.0 * uPlaneY - wp.y;
                 vProj = uTexMatrix * rp;
                 vWorldPos = wp.xyz;
                 float env = smoothstep(0.0, 0.20, uv.x) * (1.0 - smoothstep(0.80, 1.0, uv.x));
                 wp.y += swellH(wp.xz, uTime) * env; // шаг 1: ambient-зыбь
-                if (uEdgeFade > 1.5) { // шаг 2: поверхность реально поднимается/проваливается у танков
-                    for (int i = 0; i < 6; i++) {
-                        vec4 tk = uTanks[i];
-                        if (tk.z < 0.01) continue;
-                        vec2 dv = wp.xz - tk.xy;
-                        float td = length(dv);
-                        vec2 fwd = vec2(sin(tk.w), cos(tk.w));
-                        vec2 rgt = vec2(fwd.y, -fwd.x);
-                        float lx = dot(dv, fwd), lz = dot(dv, rgt);
-                        float ringH = sin(td * 6.5 - uTime * 7.0) * exp(-td * 0.35) * tk.z;
-                        float bow = exp(-((lx - 2.6) * (lx - 2.6) + lz * lz) * 0.35) * tk.z;    // вал перед носом
-                        float stern = exp(-((lx + 2.4) * (lx + 2.4) + lz * lz) * 0.3) * tk.z;  // провал за кормой
-                        wp.y += (ringH * 0.03 + bow * 0.07 - stern * 0.05) * env;
-                    }
-                }
                 gl_Position = projectionMatrix * viewMatrix * wp;
             }
         `,
@@ -324,7 +309,9 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 float ringAmp = 0.35 + 0.65 * wnoise(wp.xz * 0.7 + vec2(uTime * 0.05, -uTime * 0.04));
                 vec4 proj = vProj;
                 proj.xy += (grad * 0.017 + vec2(ring - 0.5) * 0.006 * ringAmp) * proj.w;
-                // Танки в воде: кольца и пена, разорванные шумом (фаза/амплитуда зависят от направления) — не идеальные окружности
+                // Танки в воде — НОВЫЙ СПОСОБ (фрагментный, без сдвига вершин): чистых синусов здесь нет,
+                // поэтому нечему складываться в полосы. Реакция = плавные гауссианы носа/кормы + шумовые
+                // пятна-пены; рябь — шум в полярных координатах (дистанция, направление), ползущий наружу.
                 float foam = 0.0;
                 for (int i = 0; i < 6; i++) {
                     vec4 tk = uTanks[i];
@@ -337,22 +324,24 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                     vec2 rgt = vec2(fwd.y, -fwd.x);
                     float lx = dot(dv, fwd); // вдоль корпуса: + нос
                     float lz = dot(dv, rgt); // поперёк
-                    // Кольца давления от корпуса (источник движется — за кормой тянутся)
-                    float tw = sin(td * 6.5 - uTime * 4.6 + (angN - 0.5) * 5.0) * exp(-td * 0.3) * tk.z * (0.3 + 0.7 * angN);
-                    proj.xy += vec2(tw * 0.011) * proj.w;
-                    // V-волна за кормой: рукава под углом расходятся назад, волны бегут по ним от танка
+                    // Расходящаяся рябь: шум по (дистанция, угол), ползущий наружу — ломаные дуги, не кольца-полосы
+                    float rippleN = wnoise(vec2(td * 0.85 - uTime * 1.6, angN * 4.0 + td * 0.15)) - 0.5;
+                    proj.xy += vec2(rippleN * 0.020) * exp(-td * 0.28) * tk.z * proj.w;
+                    // Носовой вал и провал за кормой: гладкие гауссианы вдоль корпуса
+                    float bowG = exp(-((lx - 2.6) * (lx - 2.6) + lz * lz) * 0.35) * tk.z;
+                    float sternG = exp(-((lx + 2.4) * (lx + 2.4) + lz * lz) * 0.30) * tk.z;
+                    proj.xy += vec2((bowG * 0.7 - sternG * 0.55) * 0.012) * proj.w;
+                    // V-кильватер: те же рукава, но бегущая волна — шумом вдоль корпуса, не синусом поперёк
                     float wakeArm = abs(lz) - max(-lx, 0.0) * 0.36;
                     float behindF = (1.0 - smoothstep(-0.8, 0.8, lx)) * exp(-max(-lx - 1.0, 0.0) * 0.16);
-                    float armWave = sin(wakeArm * 6.0 - uTime * 4.2 + (angN - 0.5) * 3.0) * 0.5 + 0.5;
                     float wakeBand = behindF * (1.0 - smoothstep(0.2, 1.6, abs(wakeArm))) * tk.z;
-                    proj.xy += vec2(armWave - 0.5) * wakeBand * 0.016 * proj.w;
-                    foam += wakeBand * armWave * (0.2 + 0.3 * angN);
-                    // Носовая волна: гребень у форштевня
+                    float wakeN = wnoise(vec2(-lx * 0.7 + uTime * 1.3, lz * 1.4));
+                    proj.xy += vec2((wakeN - 0.5) * wakeBand * 0.028) * proj.w;
+                    foam += wakeBand * smoothstep(0.45, 0.80, wakeN) * 0.8;
+                    // Пена у носа и бортов: шумовые пятна с порогом, дрейфующие по воде
                     float bowF = smoothstep(1.2, 2.6, lx) * (1.0 - smoothstep(2.6, 3.8, lx)) * (1.0 - smoothstep(1.2, 2.4, abs(lz)));
-                    foam += bowF * tk.z * (0.3 + 0.4 * angN) * (0.7 + 0.3 * sin(uTime * 7.0 + td * 3.0));
-                    proj.xy += vec2(bowF * tk.z * 0.007) * proj.w;
-                    // Лёгкая пена у бортов
-                    foam += smoothstep(3.4, 1.7, td) * tk.z * (0.25 + 0.55 * angN) * (0.65 + 0.35 * sin(td * 8.0 - uTime * 5.5 + (angN - 0.5) * 4.0)) * 0.6;
+                    foam += bowF * tk.z * smoothstep(0.35, 0.75, wnoise(wp.xz * 1.9 + vec2(-uTime * 0.9, uTime * 0.6))) * 0.9;
+                    foam += smoothstep(3.4, 1.7, td) * tk.z * smoothstep(0.40, 0.80, wnoise(wp.xz * 1.5 + vec2(uTime * 0.8, -uTime * 0.5))) * 0.7;
                 }
                 foam = clamp(foam * 0.5, 0.0, 0.38); // пена у бортов лёгкая, без светящегося гало
                 vec2 rawUv = (proj.w > 0.0) ? proj.xy / max(proj.w, 0.0001) : vec2(-1.0);
@@ -470,7 +459,7 @@ for (const pd of puddleData) {
 
 // Речка: лента воды по руслу. Уровень — дно осевой линии + 0.55 м, края уходят под берега.
 const riverMesh = (() => {
-    const SEG = 260, ACROSS = 14, HW = 8.5; // шаг 3: сетка плотнее (0.69×1.21 м) — волна и валы танков сэмплируются без алиасинга
+    const SEG = 90, ACROSS = 1, HW = 8.5; // откат к шагу 1 БУКВАЛЬНО: 2 вершины на ряд (только кромки, uv.x 0/1) — с этой лентой полос не было
     const pos = [], uv = [], idx = [];
     for (let i = 0; i <= SEG; i++) {
         const x = -90 + 180 * i / SEG;
