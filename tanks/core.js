@@ -32,11 +32,11 @@ container.appendChild(renderer.domElement);
 const sunDir = new THREE.Vector3(58, 44, 42).normalize();
 const skyUniforms = {
     uSunDir: { value: sunDir.clone() },
-    uRayleighCoeff: { value: new THREE.Vector3(0.15, 0.33, 0.7) }, // пасмурнее: меньше синего Рэлея
+    uRayleighCoeff: { value: new THREE.Vector3(0.12, 0.28, 0.62) }, // пасмурнее и темнее небо
     uMieCoeff: { value: 0.055 }, // больше аэрозольной дымки вокруг солнца (дождливая погода)
     uMieG: { value: 0.78 },
     uSunIntensity: { value: 22.0 },
-    uHorizonColor: { value: new THREE.Color(0xb7c6d2) },
+    uHorizonColor: { value: new THREE.Color(0xa9bfce) },
     uGroundColor: { value: new THREE.Color(0x55634a) } // мокрая земля
 };
 
@@ -125,13 +125,13 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromEquirectangular(envTex).texture;
 envTex.dispose();
 
-scene.fog = new THREE.FogExp2(0xb7c6d2, 0.0042); // дождевая дымка (чуть реже, чтобы картинка не вымывалась)
+scene.fog = new THREE.FogExp2(0xa9bfce, 0.0042); // дождевая дымка (чуть реже, чтобы картинка не вымывалась)
 
 // --- ИНЪЕКЦИЯ АТМОСФЕРНОГО РАССЕЯНИЯ ВДАЛИ (AERIAL PERSPECTIVE) ---
 function applyAerialPerspective(mat) {
     mat.onBeforeCompile = shader => {
         shader.uniforms.uSunDir = skyUniforms.uSunDir;
-        shader.uniforms.uAerialFogColor = { value: new THREE.Color(0xb7c6d2) };
+        shader.uniforms.uAerialFogColor = { value: new THREE.Color(0xa9bfce) };
         shader.uniforms.uAerialDensity = { value: 0.0042 };
         shader.vertexShader = shader.vertexShader
             .replace('#include <common>', '#include <common>\nvarying vec3 vAerialWorldPos;')
@@ -150,13 +150,13 @@ function applyAerialPerspective(mat) {
     };
 }
 
-const hemiLight = new THREE.HemisphereLight(0xc3d6e8, 0x5f6b52, 1.05); // холодный рассеянный свет под облаками
+const hemiLight = new THREE.HemisphereLight(0xbcccdc, 0x55634a, 0.9); // холодный рассеянный свет под облаками
 scene.add(hemiLight);
 
 const ambLight = new THREE.AmbientLight(0xc8d8e4, 0.28);
 scene.add(ambLight);
 
-const dirLight = new THREE.DirectionalLight(0xfff1d8, 1.3); // солнце пробивается сквозь тучи слабее, тени мягче
+const dirLight = new THREE.DirectionalLight(0xfff1d8, 1.1); // солнце пробивается сквозь тучи слабее, тени мягче
 dirLight.position.copy(sunDir).multiplyScalar(115);
 dirLight.castShadow = true;
 dirLight.shadow.mapSize.set(2048, 2048);
