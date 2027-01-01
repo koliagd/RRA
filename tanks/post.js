@@ -117,7 +117,7 @@ const finalMat = fsMaterial({
     uMotionStrength: { value: 0.9 },
     uTaps: { value: 10 },
     uHDR: { value: HDR_OK ? 1 : 0 },
-    uExposure: { value: HDR_OK ? 1.0 : 1.0 },
+    uExposure: { value: HDR_OK ? 0.95 : 0.95 },
     uHasPrev: { value: 0 }
 }, `
     uniform sampler2D tScene;

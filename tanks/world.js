@@ -95,14 +95,15 @@ groundGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 groundGeo.computeVertexNormals();
 
 const groundMat = new THREE.MeshStandardMaterial({
+    color: 0xcac0aa, // тинт вниз: земля не лаймовая, а мокрый грунт
     vertexColors: true,
     map: fieldMaps.map,
     bumpMap: fieldMaps.bumpMap,
     bumpScale: 0.24,
     roughnessMap: fieldMaps.roughnessMap,
-    roughness: 0.82, // мокрый грунт блестит в отражениях неба сильнее сухого
+    roughness: 0.88, // мокрый грунт блестит в отражениях неба сильнее сухого
     metalnessMap: fieldMaps.metalnessMap,
-    metalness: 0.35,
+    metalness: 0.2,
     envMapIntensity: 0.9
 });
 applyAerialPerspective(groundMat);
@@ -126,7 +127,7 @@ const wt = 2.4, wh = 3.2;
 // --- ПРОЦЕДУРНЫЕ ДЕРЕВЕНСКИЕ ИЗБУШКИ ---
 const mLog = new THREE.MeshStandardMaterial({ map: woodMaps.map, bumpMap: woodMaps.bumpMap, bumpScale: 0.28, color: 0xcdb59e, roughness: 0.72, metalness: 0.02, envMapIntensity: 0.8 }); // мокрое дерево блестит, но без пересвета
 const mRoof = new THREE.MeshStandardMaterial({ map: roofMaps.map, bumpMap: roofMaps.bumpMap, bumpScale: 0.2, color: 0xb8a898, roughnessMap: roofMaps.roughnessMap, roughness: 0.72, metalnessMap: roofMaps.metalnessMap, metalness: 0.5, envMapIntensity: 0.9 }); // мокрая крыша отражает небо
-const mBrick = new THREE.MeshStandardMaterial({ color: 0x7e3b30, roughness: 0.78, envMapIntensity: 0.6 });
+const mBrick = new THREE.MeshStandardMaterial({ color: 0x5f2f28, roughness: 0.85, envMapIntensity: 0.35 });
 const mWindow = new THREE.MeshStandardMaterial({ color: 0x2e2419, emissive: 0xff9a3d, emissiveIntensity: 0.12, roughness: 0.18, metalness: 0.0, envMapIntensity: 0.7 }); // днём стекло тёмное, тёплый свет внутри — едва виден
 const mFrame = new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.8, envMapIntensity: 0.6 });
 [mLog, mRoof, mBrick, mWindow, mFrame].forEach(applyAerialPerspective);
@@ -223,8 +224,8 @@ hutCoords.forEach(h => addHut(...h));
 
 // Разрушаемые стога сена и деревянные бочки
 let blocks = [];
-const mHay = new THREE.MeshStandardMaterial({ color: 0xd4ac0d, bumpMap: fieldMaps.bumpMap, bumpScale: 0.2, roughness: 0.92, envMapIntensity: 0.6 });
-const mBarrel = new THREE.MeshStandardMaterial({ color: 0x7e5109, roughness: 0.55, metalness: 0.25, envMapIntensity: 1.1 });
+const mHay = new THREE.MeshStandardMaterial({ color: 0xb28c34, bumpMap: fieldMaps.bumpMap, bumpScale: 0.35, roughness: 0.95, envMapIntensity: 0.3 });
+const mBarrel = new THREE.MeshStandardMaterial({ color: 0x6b4510, roughness: 0.6, metalness: 0.25, envMapIntensity: 0.7 });
 [mHay, mBarrel].forEach(applyAerialPerspective);
 function spawnBlocks() {
     blocks.forEach(b => scene.remove(b.mesh));
