@@ -250,7 +250,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
         uniforms: {
             tReflect: waterShared.tReflect, uTexMatrix: waterShared.uTexMatrix, uTime: waterShared.uTime, uPlaneY: waterShared.uPlaneY, uTanks: waterShared.uTanks,
             uBaseRefl: { value: baseRefl }, uEdgeFade: { value: edgeFade },
-            uWaveAmp: { value: edgeFade > 1.5 ? 0.20 : 0.05 }, uDrift: { value: edgeFade > 1.5 ? new THREE.Vector2(-0.45, 0.05) : new THREE.Vector2(0.16, 0.10) },
+            uWaveAmp: { value: edgeFade > 1.5 ? 0.26 : 0.05 }, uDrift: { value: edgeFade > 1.5 ? new THREE.Vector2(-0.45, 0.05) : new THREE.Vector2(0.16, 0.10) },
             uFogColor: { value: new THREE.Color(0x9db2c2) }
         },
         vertexShader: `
@@ -263,12 +263,13 @@ function makeWaterMaterial(baseRefl, edgeFade) {
             varying vec2 vUv;
             ${WAVE_GLSL}
             float waterHeight(vec2 xz, float t) {
-                // Только низкие частоты: волны геометрически настоящие, но без гребней-алиасов по рядам сетки.
-                // Мелкая рябь остаётся во фрагментном шейдере (пиксельная, ей алиасинг не страшен).
-                vec2 fp = xz * 0.35 + uDrift * t; // длинная волна: гребни в метры высотой хода
-                vec2 warp = vec2(wfbmLow(fp * 1.9 + 7.7), wfbmLow(fp * 1.9 - 3.1)) * 1.2;
-                float n = wfbmLow(fp + warp);
-                return (n - 0.375) * 2.0 * uWaveAmp;
+                // Ходовые волны: направленные зыби разной длины (≥3.4 м — в разы больше шага вершин,
+                // алиасинга по рядам нет в принципе) + шумовая модуляция амплитуды против «синусоидности».
+                float h = sin(dot(xz, vec2(0.83, 0.31)) - t * 1.4) * 0.5
+                        + sin(dot(xz, vec2(-0.52, 1.13)) - t * 1.9 + 1.7) * 0.32
+                        + sin(dot(xz, vec2(1.71, -0.64)) - t * 2.6 + 4.1) * 0.18;
+                float n = wfbmLow(xz * 0.35 + uDrift * t);
+                return h * (0.55 + 0.7 * n) * uWaveAmp;
             }
             void main() {
                 vUv = uv;
