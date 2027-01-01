@@ -23,5 +23,15 @@
   $('btn-create-room').addEventListener('click',R.p2p.create);$('btn-join-room').addEventListener('click',R.p2p.join);$('join-room-btn').addEventListener('click',R.p2p.connect);$('copy-room-code-btn').addEventListener('click',()=>R.copyBox('room-code-out'));
   $('room-code-in').addEventListener('input',event=>{event.target.value=event.target.value.replace(/\D/g,'').slice(0,6);});
   $('room-code-in').addEventListener('keydown',event=>{if(event.key==='Enter')R.p2p.connect();});
+  $('pause-btn').addEventListener('click',()=>R.game.setPaused(true));
+  $('pause-resume-btn').addEventListener('click',()=>R.game.setPaused(false));
+  $('pause-menu-btn').addEventListener('click',()=>{if(R.network.active)R.p2p.close();R.game.setPaused(false);R.game.toMenu();$('main-buttons').hidden=false;$('p2p-panel').hidden=true;$('host-flow').hidden=true;$('guest-flow').hidden=true;$('role-select').hidden=false;});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&R.game.isPlaying&&!R.game.state.paused)R.game.setPaused(true);});
+  // Полный экран: та же кнопка на всей странице (хаб, меню и игра), иконка меняется в fullscreenchange.
+  const fsBtn=$('fs-btn'),fsRoot=document.documentElement||null;
+  function syncFsBtn(){if(!fsBtn)return;const on=!!(document.fullscreenElement||document.webkitFullscreenElement);fsBtn.textContent=on?'✕':'⛶';fsBtn.setAttribute('aria-label',on?'Выйти из полноэкранного режима':'На весь экран');}
+  if(fsBtn){if(!fsRoot||!(fsRoot.requestFullscreen||fsRoot.webkitRequestFullscreen))fsBtn.hidden=true;
+    fsBtn.addEventListener('click',async()=>{try{if(document.fullscreenElement||document.webkitFullscreenElement){if(document.exitFullscreen)await document.exitFullscreen();else if(document.webkitExitFullscreen)document.webkitExitFullscreen();}else if(fsRoot){if(fsRoot.requestFullscreen){const pr=fsRoot.requestFullscreen({navigationUI:'hide'});if(pr&&pr.catch)pr.catch(()=>{});}else fsRoot.webkitRequestFullscreen();}}catch(e){}syncFsBtn();});
+    document.addEventListener('fullscreenchange',syncFsBtn);document.addEventListener('webkitfullscreenchange',syncFsBtn);syncFsBtn();}
   renderShop();
 })();

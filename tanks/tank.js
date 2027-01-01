@@ -392,7 +392,7 @@ class Tank {
     }
 
     shoot() {
-        if (!this.alive || this.cd > 0) return;
+        if (!this.alive || this.cd > 0 || (typeof paused !== 'undefined' && paused)) return; // на паузе огонь не работает
         const sp = this.specs;
         this.cd = sp.reload; this.recoil = 0.42;
         this.root.updateMatrixWorld();

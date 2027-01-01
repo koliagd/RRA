@@ -38,6 +38,10 @@
         <div class="hud-right">
             <button class="btn" id="reset-btn">Новый бой</button>
             <a class="btn btn-back" href="index.html#hub">← Выбор игры</a>
+            <div class="hud-btn-row">
+                <button class="btn icon-btn" id="pause-btn" type="button" aria-pressed="false" aria-label="Пауза" title="Пауза (P)">⏸</button>
+                <button class="btn icon-btn" id="fs-btn" type="button" aria-label="На весь экран" title="На весь экран">⛶</button>
+            </div>
         </div>
     </div>
     <details id="fx-panel">
@@ -57,12 +61,16 @@
             <span class="fx-info" id="fx-info"></span>
         </div>
     </details>
-    <div id="hint">ЛКМ — огонь, зажмите ЛКМ и ведите — обзор • Пробел — огонь • ESC — отпустить курсор • WASD — езда Shift/ПКМ — зум • R — выровнять</div>
+    <div id="hint">ЛКМ — огонь, зажмите ЛКМ и ведите — обзор • Пробел — огонь • ESC — отпустить курсор • WASD — езда Shift/ПКМ — зум • R — выровнять • P — пауза</div>
     <div id="mobile">
         <div class="pad"><div></div><div class="t-btn" data-key="KeyW">▲</div><div></div><div class="t-btn" data-key="KeyA">◀</div><div class="t-btn" data-key="KeyS">▼</div><div class="t-btn" data-key="KeyD">▶</div></div>
-        <div id="fire-btn">ОГОНЬ</div>
+        <div class="mobile-right">
+            <div id="snipe-btn" aria-label="Прицел (зум)">🎯</div>
+            <div id="fire-btn">ОГОНЬ</div>
+        </div>
     </div>
     <div id="msg"><h2 id="msg-title"></h2><p id="msg-desc"></p><button class="btn" id="msg-btn">В бой заново</button><br><a class="btn btn-link" href="index.html#hub">← Выбор игры</a></div>
+    <div id="pause"><h2>⏸ Пауза</h2><p>Бой заморожен — передохни!</p><button class="btn" id="pause-resume-btn">▶ Продолжить</button><button class="btn" id="pause-reset-btn">Новый бой</button><br><a class="btn btn-link" href="index.html#hub">← Выбор игры</a></div>
 </div>
 </body>
 </html>
