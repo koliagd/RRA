@@ -235,7 +235,8 @@ function makeWaterMaterial(baseRefl, edgeFade) {
         },
         vertexShader: `
             uniform mat4 uTexMatrix;
-            uniform float uPlaneY, uTime, uWaveAmp;
+            uniform float uPlaneY, uTime, uWaveAmp, uEdgeFade;
+            uniform vec4 uTanks[6];
             varying vec3 vWorldPos;
             varying vec4 vProj;
             varying vec2 vUv;
@@ -248,7 +249,22 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 vUv = uv;
                 vec4 wp = modelMatrix * vec4(position, 1.0);
                 float env = smoothstep(0.0, 0.20, uv.x) * (1.0 - smoothstep(0.80, 1.0, uv.x));
-                wp.y += swellH(wp.xz, uTime) * env; // шаг 1: только ambient-зыбь на старой ленте
+                wp.y += swellH(wp.xz, uTime) * env; // шаг 1: ambient-зыбь
+                if (uEdgeFade > 1.5) { // шаг 2: поверхность реально поднимается/проваливается у танков
+                    for (int i = 0; i < 6; i++) {
+                        vec4 tk = uTanks[i];
+                        if (tk.z < 0.01) continue;
+                        vec2 dv = wp.xz - tk.xy;
+                        float td = length(dv);
+                        vec2 fwd = vec2(sin(tk.w), cos(tk.w));
+                        vec2 rgt = vec2(fwd.y, -fwd.x);
+                        float lx = dot(dv, fwd), lz = dot(dv, rgt);
+                        float ringH = sin(td * 6.5 - uTime * 7.0) * exp(-td * 0.35) * tk.z;
+                        float bow = exp(-((lx - 2.6) * (lx - 2.6) + lz * lz) * 0.35) * tk.z;    // вал перед носом
+                        float stern = exp(-((lx + 2.4) * (lx + 2.4) + lz * lz) * 0.3) * tk.z;  // провал за кормой
+                        wp.y += (ringH * 0.03 + bow * 0.07 - stern * 0.05) * env;
+                    }
+                }
                 vWorldPos = wp.xyz;
                 vec4 rp = wp;
                 rp.y = 2.0 * uPlaneY - wp.y; // отражённая точка: направление из зеркальной камеры = настоящее отражённое направление (небо не «уезжает» под углом)
@@ -451,7 +467,7 @@ for (const pd of puddleData) {
 
 // Речка: лента воды по руслу. Уровень — дно осевой линии + 0.55 м, края уходят под берега.
 const riverMesh = (() => {
-    const SEG = 90, HW = 8.5;
+    const SEG = 90, ACROSS = 6, HW = 8.5; // шаг 2: ACROSS 2→6 — вершины внутри ленты для реакции на танки; вдоль — как было
     const pos = [], uv = [], idx = [];
     for (let i = 0; i <= SEG; i++) {
         const x = -90 + 180 * i / SEG;
@@ -460,11 +476,15 @@ const riverMesh = (() => {
         const tl = Math.hypot(1, dz), tx = 1 / tl, tz = dz / tl;
         const nx = -tz, nz = tx;
         const wy = getGroundY(x, cz) + 0.55;
-        for (const s of [-1, 1]) {
-            pos.push(x + nx * s * HW, wy, cz + nz * s * HW);
-            uv.push(s < 0 ? 0 : 1, i / SEG * 24);
+        for (let k = 0; k <= ACROSS; k++) {
+            const s = -HW + 2 * HW * k / ACROSS;
+            pos.push(x + nx * s, wy, cz + nz * s);
+            uv.push(k / ACROSS, i / SEG * 24);
         }
-        if (i < SEG) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+        if (i < SEG) {
+            const a = i * (ACROSS + 1);
+            for (let k = 0; k < ACROSS; k++) idx.push(a + k, a + k + 1, a + ACROSS + 1, a + k + 1, a + ACROSS + 2, a + ACROSS + 1);
+        }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
