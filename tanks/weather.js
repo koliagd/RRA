@@ -195,7 +195,7 @@ function updateSplashes(dt) {
 // отражение смешивается по Френелю, края луж мягко растворяются в мокрую землю.
 const WATER_Y = -0.32;
 const reflectionRT = new THREE.WebGLRenderTarget(isCoarseWeather ? 512 : 768, isCoarseWeather ? 512 : 768, {
-    minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true,
+    minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
     type: (typeof HDR_OK !== 'undefined' && HDR_OK) ? THREE.HalfFloatType : THREE.UnsignedByteType
 });
 const reflCamera = new THREE.PerspectiveCamera(camera.fov, camera.aspect, 0.2, 600);
@@ -225,8 +225,39 @@ const waterRefl = { rt: reflectionRT, frames: 0 };
 let reflFrame = 0;
 const _reflDir = new THREE.Vector3(), _reflTarget = new THREE.Vector3(), _reflUp = new THREE.Vector3();
 
-const WAVE_GLSL = `
-            float whash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p + 33.33); return fract((p.x + p.y) * p.x); } // без sin: нет полосатых артефактов на больших координатах
+function makeWaterMaterial(baseRefl, edgeFade) {
+    return new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false,
+        uniforms: {
+            tReflect: waterShared.tReflect, uTexMatrix: waterShared.uTexMatrix, uTime: waterShared.uTime, uPlaneY: waterShared.uPlaneY, uTanks: waterShared.uTanks,
+            uBaseRefl: { value: baseRefl }, uEdgeFade: { value: edgeFade },
+            uFogColor: { value: new THREE.Color(0x9db2c2) }
+        },
+        vertexShader: `
+            uniform mat4 uTexMatrix;
+            uniform float uPlaneY;
+            varying vec3 vWorldPos;
+            varying vec4 vProj;
+            varying vec2 vUv;
+            void main() {
+                vUv = uv;
+                vec4 wp = modelMatrix * vec4(position, 1.0);
+                vWorldPos = wp.xyz;
+                vec4 rp = wp;
+                rp.y = 2.0 * uPlaneY - wp.y; // отражённая точка: направление из зеркальной камеры = настоящее отражённое направление (небо не «уезжает» под углом)
+                vProj = uTexMatrix * rp;
+                gl_Position = projectionMatrix * viewMatrix * wp;
+            }
+        `,
+        fragmentShader: `
+            uniform sampler2D tReflect;
+            uniform float uTime, uBaseRefl, uEdgeFade;
+            uniform vec4 uTanks[6];
+            uniform vec3 uFogColor;
+            varying vec3 vWorldPos;
+            varying vec4 vProj;
+            varying vec2 vUv;
+            float whash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
             float wnoise(vec2 p) {
                 vec2 i = floor(p), f = fract(p);
                 f = f * f * (3.0 - 2.0 * f);
@@ -238,88 +269,13 @@ const WAVE_GLSL = `
                 for (int i = 0; i < 4; i++) { v += a * wnoise(p); p = p * 2.03 + vec2(17.3, 9.1); a *= 0.5; }
                 return v;
             }
-            float wfbmLow(vec2 p) { // 2 октавы: длина волны в разы больше шага вершин — без алиасинга полосами
-                float v = 0.0, a = 0.5;
-                for (int i = 0; i < 2; i++) { v += a * wnoise(p); p = p * 2.03 + vec2(17.3, 9.1); a *= 0.5; }
-                return v;
-            }
-            float waterHeight(vec2 xz, float t) {
-                // Ходовые волны: направленные зыби разной длины (≥3.4 м — в разы больше шага вершин,
-                // алиасинга по рядам нет в принципе) + шумовая модуляция амплитуды против «синусоидности».
-                float h = sin(dot(xz, vec2(0.83, 0.31)) - t * 2.2) * 0.5
-                        + sin(dot(xz, vec2(-0.52, 1.13)) - t * 3.0 + 1.7) * 0.32
-                        + sin(dot(xz, vec2(1.71, -0.64)) - t * 4.0 + 4.1) * 0.18;
-                float n = wfbmLow(xz * 0.35 + uDrift * t);
-                return h * (0.55 + 0.7 * n) * uWaveAmp;
-            }
-`;
-function makeWaterMaterial(baseRefl, edgeFade) {
-    return new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false,
-        uniforms: {
-            tReflect: waterShared.tReflect, uTexMatrix: waterShared.uTexMatrix, uTime: waterShared.uTime, uPlaneY: waterShared.uPlaneY, uTanks: waterShared.uTanks,
-            uBaseRefl: { value: baseRefl }, uEdgeFade: { value: edgeFade },
-            uWaveAmp: { value: edgeFade > 1.5 ? 0.12 : 0.05 }, uDrift: { value: edgeFade > 1.5 ? new THREE.Vector2(-0.85, 0.1) : new THREE.Vector2(0.3, 0.18) },
-            uFogColor: { value: new THREE.Color(0x9db2c2) }
-        },
-        vertexShader: `
-            uniform mat4 uTexMatrix;
-            uniform float uPlaneY, uTime, uWaveAmp, uEdgeFade;
-            uniform vec2 uDrift;
-            uniform vec4 uTanks[6];
-            varying vec3 vWorldPos;
-            varying vec4 vProj;
-            varying vec2 vUv;
-            ${WAVE_GLSL}
-            void main() {
-                vUv = uv;
-                vec4 wp = modelMatrix * vec4(position, 1.0);
-                float env = 1.0;
-                if (uEdgeFade > 0.5 && uEdgeFade < 1.5) {
-                    float d = length(uv - 0.5) * 2.0;
-                    env = 1.0 - smoothstep(0.60, 1.02, d);
-                } else if (uEdgeFade > 1.5) {
-                    env = smoothstep(0.0, 0.20, uv.x) * (1.0 - smoothstep(0.80, 1.0, uv.x));
-                }
-                float h = waterHeight(wp.xz, uTime) * env;
-                for (int i = 0; i < 6; i++) {
-                    vec4 tk = uTanks[i];
-                    if (tk.z < 0.01) continue;
-                    vec2 dv = wp.xz - tk.xy;
-                    float td = length(dv);
-                    vec2 fwd = vec2(sin(tk.w), cos(tk.w));
-                    vec2 rgt = vec2(fwd.y, -fwd.x);
-                    float lx = dot(dv, fwd), lz = dot(dv, rgt);
-                    float ringH = sin(td * 6.5 - uTime * 7.0) * exp(-td * 0.3) * tk.z;
-                    float bow = exp(-((lx - 2.6) * (lx - 2.6) + lz * lz) * 0.35) * tk.z;
-                    float stern = exp(-((lx + 2.4) * (lx + 2.4) + lz * lz) * 0.3) * tk.z;
-                    h += (ringH * 0.045 + bow * 0.11 - stern * 0.08) * env;
-                }
-                wp.y += h; // НАСТОЯЩАЯ волна: вершины поверхности реально ходят вверх-вниз
-                vWorldPos = wp.xyz;
-                vec4 rp = wp;
-                rp.y = 2.0 * uPlaneY - wp.y;
-                vProj = uTexMatrix * rp;
-                gl_Position = projectionMatrix * viewMatrix * wp;
-            }
-        `,
-        fragmentShader: `
-            uniform sampler2D tReflect;
-            uniform float uTime, uBaseRefl, uEdgeFade, uWaveAmp;
-            uniform vec2 uDrift;
-            uniform vec4 uTanks[6];
-            uniform vec3 uFogColor;
-            varying vec3 vWorldPos;
-            varying vec4 vProj;
-            varying vec2 vUv;
-            ${WAVE_GLSL}
             void main() {
                 vec3 wp = vWorldPos;
                 // --- Волны: шумовая модель (fbm + доменный варп + градиент-база нормали).
                 // Никаких чистых синусоид: нет периода — глаз не находит «рисунок». ---
                 vec2 fp = wp.xz * 0.5;
-                vec2 drift = (uEdgeFade > 1.5) ? vec2(-uTime * 0.9, uTime * 0.1)  // река: поле плывёт вниз по течению (+x)
-                                              : vec2(uTime * 0.3, uTime * 0.18);   // лужи: медленный ветровой дрейф
+                vec2 drift = (uEdgeFade > 1.5) ? vec2(-uTime * 0.45, uTime * 0.05)  // река: поле плывёт вниз по течению (+x)
+                                              : vec2(uTime * 0.16, uTime * 0.10);   // лужи: медленный ветровой дрейф
                 vec2 warp = vec2(wfbm(fp * 1.35 + 7.7), wfbm(fp * 1.35 - 3.1)) * 1.7;
                 vec2 baseP = fp + drift + warp;
                 float n0 = wfbm(baseP);
@@ -329,23 +285,19 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 vec2 grad = vec2(nxw - n0, nzw - n0) / ew;
                 float waveN = clamp((n0 - 0.5) * 1.7 + (nxw + nzw - 2.0 * n0) * 0.9, -1.2, 1.2);
                 // Второй слой — мелкая ветровая рябь: волна видна на поверхности, а не только дисторсией
-                float camD = length(cameraPosition - wp);
-                float aliasFade = exp(-camD * 0.05);
                 vec2 fp2 = wp.xz * 1.8;
-                vec2 drift2 = (uEdgeFade > 1.5) ? vec2(-uTime * 1.4, uTime * 0.35) : vec2(uTime * 0.8, uTime * 0.55);
+                vec2 drift2 = (uEdgeFade > 1.5) ? vec2(-uTime * 0.85, uTime * 0.22) : vec2(uTime * 0.5, uTime * 0.34);
                 vec2 baseP2 = fp2 + drift2 + warp * 0.8;
                 float c0 = wfbm(baseP2);
                 float e2 = 0.35;
-                grad += vec2(wfbm(baseP2 + vec2(e2, 0.0)) - c0, wfbm(baseP2 + vec2(0.0, e2)) - c0) / e2 * 0.55 * aliasFade;
-                waveN = clamp(waveN + (c0 - 0.5) * 1.1 * aliasFade, -1.3, 1.3);
-                float swellN = clamp(waterHeight(wp.xz, uTime) / max(uWaveAmp, 0.001), -1.4, 1.4);
-                waveN = clamp(swellN * 0.85 + waveN * 0.35, -1.4, 1.4); // затенение по гребням ТОЙ Ж волны, что и геометрия — без интерференции полос
+                grad += vec2(wfbm(baseP2 + vec2(e2, 0.0)) - c0, wfbm(baseP2 + vec2(0.0, e2)) - c0) / e2 * 0.55;
+                waveN = clamp(waveN + (c0 - 0.5) * 1.1, -1.3, 1.3);
                 // Дождевая рябь: кольца ячеек, разбитые шумом по фазе и амплитуде (не ровная сетка)
-                vec2 cell = fract(wp.xz * 1.35 + vec2(uTime * 0.18, uTime * 0.13)) - 0.5;
-                float ring = sin(length(cell) * 26.0 - uTime * 9.0 + n0 * 7.0) * 0.5 + 0.5;
+                vec2 cell = fract(wp.xz * 1.35 + vec2(uTime * 0.11, uTime * 0.08)) - 0.5;
+                float ring = sin(length(cell) * 26.0 - uTime * 6.5 + n0 * 7.0) * 0.5 + 0.5;
                 float ringAmp = 0.35 + 0.65 * wnoise(wp.xz * 0.7 + vec2(uTime * 0.05, -uTime * 0.04));
                 vec4 proj = vProj;
-                proj.xy += clamp(grad * 0.017 + vec2(ring - 0.5) * 0.006 * ringAmp, vec2(-0.012), vec2(0.012)) * proj.w; // сдвиг ограничен в UV: на дальней воде сэмплы не прыгают по текстуре (полосы)
+                proj.xy += (grad * 0.017 + vec2(ring - 0.5) * 0.006 * ringAmp) * proj.w;
                 // Танки в воде: кольца и пена, разорванные шумом (фаза/амплитуда зависят от направления) — не идеальные окружности
                 float foam = 0.0;
                 for (int i = 0; i < 6; i++) {
@@ -360,12 +312,12 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                     float lx = dot(dv, fwd); // вдоль корпуса: + нос
                     float lz = dot(dv, rgt); // поперёк
                     // Кольца давления от корпуса (источник движется — за кормой тянутся)
-                    float tw = sin(td * 6.5 - uTime * 7.0 + (angN - 0.5) * 5.0) * exp(-td * 0.3) * tk.z * (0.3 + 0.7 * angN);
+                    float tw = sin(td * 6.5 - uTime * 4.6 + (angN - 0.5) * 5.0) * exp(-td * 0.3) * tk.z * (0.3 + 0.7 * angN);
                     proj.xy += vec2(tw * 0.011) * proj.w;
                     // V-волна за кормой: рукава под углом расходятся назад, волны бегут по ним от танка
                     float wakeArm = abs(lz) - max(-lx, 0.0) * 0.36;
                     float behindF = (1.0 - smoothstep(-0.8, 0.8, lx)) * exp(-max(-lx - 1.0, 0.0) * 0.16);
-                    float armWave = sin(wakeArm * 6.0 - uTime * 6.5 + (angN - 0.5) * 3.0) * 0.5 + 0.5;
+                    float armWave = sin(wakeArm * 6.0 - uTime * 4.2 + (angN - 0.5) * 3.0) * 0.5 + 0.5;
                     float wakeBand = behindF * (1.0 - smoothstep(0.2, 1.6, abs(wakeArm))) * tk.z;
                     proj.xy += vec2(armWave - 0.5) * wakeBand * 0.016 * proj.w;
                     foam += wakeBand * armWave * (0.2 + 0.3 * angN);
@@ -374,7 +326,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                     foam += bowF * tk.z * (0.3 + 0.4 * angN) * (0.7 + 0.3 * sin(uTime * 7.0 + td * 3.0));
                     proj.xy += vec2(bowF * tk.z * 0.007) * proj.w;
                     // Лёгкая пена у бортов
-                    foam += smoothstep(3.4, 1.7, td) * tk.z * (0.25 + 0.55 * angN) * (0.65 + 0.35 * sin(td * 8.0 - uTime * 8.0 + (angN - 0.5) * 4.0)) * 0.6;
+                    foam += smoothstep(3.4, 1.7, td) * tk.z * (0.25 + 0.55 * angN) * (0.65 + 0.35 * sin(td * 8.0 - uTime * 5.5 + (angN - 0.5) * 4.0)) * 0.6;
                 }
                 foam = clamp(foam * 0.5, 0.0, 0.38); // пена у бортов лёгкая, без светящегося гало
                 vec2 rawUv = (proj.w > 0.0) ? proj.xy / max(proj.w, 0.0001) : vec2(-1.0);
@@ -391,16 +343,16 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 vec3 Rr = normalize(vec3(-V.x, abs(V.y), -V.z));
                 vec3 skyFallback = mix(vec3(0.47, 0.53, 0.58), vec3(0.23, 0.29, 0.35), pow(clamp(Rr.y, 0.0, 1.0), 0.55));
                 refl = mix(skyFallback, refl, edgeF);
-                refl *= clamp(0.96 + waveN * 0.07 + grad.x * 0.10 + grad.y * 0.06, 0.8, 1.2); // блики едва заметны: сильный контраст рисовал полосы по гребням
+                refl *= clamp(0.84 + waveN * 0.34 + grad.x * 0.30 + grad.y * 0.20, 0.45, 1.55); // блики по склонам волн — контрастнее
                 float fres = pow(1.0 - max(V.y, 0.0), 3.0);
                 float reflective = clamp(uBaseRefl + (0.95 - uBaseRefl) * fres, 0.0, 0.95);
-                vec3 deep = vec3(0.045, 0.050, 0.040); // плотнее и светлее: дно не просвечивает
+                vec3 deep = vec3(0.030, 0.034, 0.026);
                 float patchN = (wnoise(wp.xz * 0.32 + 4.7) - 0.5) * 2.0; // грязевые пятна тоже шумом, не синусами
                 deep *= 0.86 + 0.20 * patchN; // пятна светлее/темнее: поверхность не монотонная (имя не patch: это ключевое слово GLSL ES 3.0)
-                deep *= 0.96 + 0.07 * waveN; // без полосового затенения по волне
-                float alpha = 0.88;
+                deep *= 0.86 + 0.26 * waveN; // рельеф волн виден и там, где отражение слабое
+                float alpha = 0.82;
                 if (uEdgeFade > 0.5 && uEdgeFade < 1.5) {
-                    float d = length(vUv - 0.5) * 2.0 + (wnoise(wp.xz * 0.9 + 3.7) - 0.5) * 0.45; // неровный берег — шумом
+                    float d = length(vUv - 0.5) * 2.0;
                     float ef = smoothstep(1.05, 0.62, d); // широкий мягкий край неровной геометрии лужи
                     alpha *= ef;
                     deep *= mix(0.55, 1.0, ef); // тёмная мокрая кромка
@@ -446,23 +398,32 @@ for (let i = 0; i < 44; i++) {
             }
         }
     }
-    const pg = new THREE.PlaneGeometry(rad * 2.1, rad * 2.1, 20, 20);
-    pg.rotateX(-Math.PI / 2);
-    { // вершины ложатся на рельеф (+0.07), иначе плоская плоскость режется буграми полосами
-        const rotY = Math.random() * Math.PI, cosR = Math.cos(rotY), sinR = Math.sin(rotY);
+    const pg = new THREE.CircleGeometry(rad, 26);
+    {
+        const seed = Math.random() * 100;
         const pa = pg.attributes.position;
         for (let vi = 0; vi < pa.count; vi++) {
-            const lx = pa.getX(vi), lz = pa.getZ(vi) * sy;
-            const wx = x + lx * cosR + lz * sinR;
-            const wz = z - lx * sinR + lz * cosR;
-            pa.setXYZ(vi, wx, getGroundY(wx, wz) + 0.07, wz);
+            const vx = pa.getX(vi), vy = pa.getY(vi);
+            const rr = Math.hypot(vx, vy);
+            if (rr > rad * 0.05) {
+                const ang = Math.atan2(vy, vx);
+                const nn = 0.78 + 0.22 * Math.sin(ang * 3 + seed) + 0.13 * Math.sin(ang * 5 + seed * 1.7) + 0.08 * Math.sin(ang * 9 + seed * 2.3);
+                const nr = rr * Math.max(0.55, Math.min(1.3, nn));
+                pa.setXY(vi, Math.cos(ang) * nr, Math.sin(ang) * nr);
+            }
         }
-        pa.needsUpdate = true;
+        const uvA = pg.attributes.uv;
+        for (let vi = 0; vi < pa.count; vi++) uvA.setXY(vi, pa.getX(vi) / (rad * 2) + 0.5, pa.getY(vi) / (rad * 2) + 0.5);
+        pa.needsUpdate = true; uvA.needsUpdate = true;
     }
     const p = new THREE.Mesh(pg, mPuddle);
+    p.rotation.x = -Math.PI / 2;
+    p.rotation.z = Math.random() * Math.PI;
+    p.scale.set(1, sy, 1);
+    p.position.set(x, y + 0.045, z);
     p.renderOrder = 2;
     puddleGroup.add(p);
-    puddleData.push({ x, z, y: y + 0.07, r: rad, sx: 1, syz: sy });
+    puddleData.push({ x, z, y: y + 0.045, r: rad, sx: 1, syz: sy });
 }
 
 // Кольца дождя в КАЖДОЙ луже: по 2 кольца на лужицу, расходятся по кругу фазы.
@@ -483,24 +444,26 @@ for (const pd of puddleData) {
 
 // Речка: лента воды по руслу. Уровень — дно осевой линии + 0.55 м, края уходят под берега.
 const riverMesh = (() => {
-    // Лента строится PlaneGeometry (индексы верные по построению) и пригибается к руслу по вершинам.
-    const g = new THREE.PlaneGeometry(15, 180, 18, 300);
-    g.rotateX(-Math.PI / 2);
-    const pa = g.attributes.position;
-    const uvA = g.attributes.uv;
-    for (let vi = 0; vi < pa.count; vi++) {
-        const sx = pa.getX(vi);   // поперёк русла: -7.5..7.5
-        const wx0 = pa.getZ(vi);  // вдоль русла: -90..90
-        const cz = riverCenterZ(wx0);
-        const dz = (riverCenterZ(wx0 + 1) - riverCenterZ(wx0 - 1)) / 2;
-        const tl = Math.hypot(1, dz), nx = -dz / tl, nz = 1 / tl;
-        const wx = wx0 + nx * sx, wz = cz + nz * sx;
-        const wy = getGroundY(wx0, cz) + 0.7; // плоский уровень по станции: лента НЕ повторяет микрорельеф дна (его бугры давали полосы)
-        pa.setXYZ(vi, wx, wy, wz);
-        uvA.setXY(vi, uvA.getX(vi), uvA.getY(vi) * 24);
+    const SEG = 90, HW = 8.5;
+    const pos = [], uv = [], idx = [];
+    for (let i = 0; i <= SEG; i++) {
+        const x = -90 + 180 * i / SEG;
+        const cz = riverCenterZ(x);
+        const dz = (riverCenterZ(x + 1) - riverCenterZ(x - 1)) / 2;
+        const tl = Math.hypot(1, dz), tx = 1 / tl, tz = dz / tl;
+        const nx = -tz, nz = tx;
+        const wy = getGroundY(x, cz) + 0.55;
+        for (const s of [-1, 1]) {
+            pos.push(x + nx * s * HW, wy, cz + nz * s * HW);
+            uv.push(s < 0 ? 0 : 1, i / SEG * 24);
+        }
+        if (i < SEG) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
     }
-    pa.needsUpdate = true; uvA.needsUpdate = true;
-    const m = new THREE.Mesh(g, makeWaterMaterial(0.48, 2));
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    const m = new THREE.Mesh(g, makeWaterMaterial(0.40, 2));
     m.renderOrder = 1;
     m.frustumCulled = false;
     scene.add(m);
