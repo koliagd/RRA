@@ -4,7 +4,7 @@
 // спокойнее — перестрелки тянутся дольше и дают время уклониться. Ходовые качества
 // (force/maxSpd/turn) специально не трогаем: медленнее стал геймплей, а не танки.
 const BOT_SPECS = { hp: 440, dmg: 20, reload: 2.25, force: 19.5, maxSpd: 10.5, turn: 1.85, turret: 1.9, shellSpd: 62, shellGrav: 4.4, shellLife: 3.6 }; // HP намного больше: перестрелки длиннее
-const PLAYER_SPECS = { hp: 520, dmg: 24, reload: 0.85, force: 21.2, maxSpd: 11.4, turn: 2.0, turret: 2.3, shellSpd: 66, shellGrav: 4.2, shellLife: 3.6 }; // перезарядка игрока — быстрая, только у него
+const PLAYER_SPECS = { hp: 520, dmg: 38, reload: 0.85, force: 21.2, maxSpd: 11.4, turn: 2.0, turret: 2.3, shellSpd: 66, shellGrav: 4.2, shellLife: 3.6 }; // перезарядка игрока — быстрая, только у него
 const wheelOffsets = [new THREE.Vector3(-1.05,0,1.35), new THREE.Vector3(1.05,0,1.35), new THREE.Vector3(-1.05,0,-1.35), new THREE.Vector3(1.05,0,-1.35)];
 
 // --- РЕМАДЕЛЬ ТАНКА: три размерных варианта корпуса/башни/ствола ---

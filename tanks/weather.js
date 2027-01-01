@@ -259,7 +259,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
         uniforms: {
             tReflect: waterShared.tReflect, uTexMatrix: waterShared.uTexMatrix, uTime: waterShared.uTime, uPlaneY: waterShared.uPlaneY, uTanks: waterShared.uTanks,
             uBaseRefl: { value: baseRefl }, uEdgeFade: { value: edgeFade },
-            uWaveAmp: { value: edgeFade > 1.5 ? 0.18 : 0.05 }, uDrift: { value: edgeFade > 1.5 ? new THREE.Vector2(-0.85, 0.1) : new THREE.Vector2(0.3, 0.18) },
+            uWaveAmp: { value: edgeFade > 1.5 ? 0.12 : 0.05 }, uDrift: { value: edgeFade > 1.5 ? new THREE.Vector2(-0.85, 0.1) : new THREE.Vector2(0.3, 0.18) },
             uFogColor: { value: new THREE.Color(0x9db2c2) }
         },
         vertexShader: `
@@ -345,7 +345,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 float ring = sin(length(cell) * 26.0 - uTime * 9.0 + n0 * 7.0) * 0.5 + 0.5;
                 float ringAmp = 0.35 + 0.65 * wnoise(wp.xz * 0.7 + vec2(uTime * 0.05, -uTime * 0.04));
                 vec4 proj = vProj;
-                proj.xy += clamp(grad * 0.017 + vec2(ring - 0.5) * 0.006 * ringAmp, vec2(-0.02), vec2(0.02)) * proj.w; // сдвиг ограничен в UV: на дальней воде сэмплы не прыгают по текстуре (полосы)
+                proj.xy += clamp(grad * 0.017 + vec2(ring - 0.5) * 0.006 * ringAmp, vec2(-0.012), vec2(0.012)) * proj.w; // сдвиг ограничен в UV: на дальней воде сэмплы не прыгают по текстуре (полосы)
                 // Танки в воде: кольца и пена, разорванные шумом (фаза/амплитуда зависят от направления) — не идеальные окружности
                 float foam = 0.0;
                 for (int i = 0; i < 6; i++) {
@@ -391,14 +391,14 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 vec3 Rr = normalize(vec3(-V.x, abs(V.y), -V.z));
                 vec3 skyFallback = mix(vec3(0.47, 0.53, 0.58), vec3(0.23, 0.29, 0.35), pow(clamp(Rr.y, 0.0, 1.0), 0.55));
                 refl = mix(skyFallback, refl, edgeF);
-                refl *= clamp(0.84 + waveN * 0.34 + grad.x * 0.30 + grad.y * 0.20, 0.45, 1.55); // блики по склонам волн — контрастнее
+                refl *= clamp(0.96 + waveN * 0.07 + grad.x * 0.10 + grad.y * 0.06, 0.8, 1.2); // блики едва заметны: сильный контраст рисовал полосы по гребням
                 float fres = pow(1.0 - max(V.y, 0.0), 3.0);
                 float reflective = clamp(uBaseRefl + (0.95 - uBaseRefl) * fres, 0.0, 0.95);
-                vec3 deep = vec3(0.030, 0.034, 0.026);
+                vec3 deep = vec3(0.045, 0.050, 0.040); // плотнее и светлее: дно не просвечивает
                 float patchN = (wnoise(wp.xz * 0.32 + 4.7) - 0.5) * 2.0; // грязевые пятна тоже шумом, не синусами
                 deep *= 0.86 + 0.20 * patchN; // пятна светлее/темнее: поверхность не монотонная (имя не patch: это ключевое слово GLSL ES 3.0)
-                deep *= 0.86 + 0.26 * waveN; // рельеф волн виден и там, где отражение слабое
-                float alpha = 0.82;
+                deep *= 0.96 + 0.07 * waveN; // без полосового затенения по волне
+                float alpha = 0.88;
                 if (uEdgeFade > 0.5 && uEdgeFade < 1.5) {
                     float d = length(vUv - 0.5) * 2.0 + (wnoise(wp.xz * 0.9 + 3.7) - 0.5) * 0.45; // неровный берег — шумом
                     float ef = smoothstep(1.05, 0.62, d); // широкий мягкий край неровной геометрии лужи
