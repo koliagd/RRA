@@ -171,6 +171,14 @@ function respawnSplash(s, focus) {
 }
 splashes.forEach(s => respawnSplash(s, camera.position));
 function updateSplashes(dt) {
+    if (typeof puddleSplashes !== 'undefined') for (const s of puddleSplashes) { // кольца дождя по лужицам: расходятся циклически
+        s.life += dt;
+        if (s.life >= s.maxLife) s.life -= s.maxLife;
+        const k = s.life / s.maxLife;
+        const sc = s.size * (0.35 + k * 2.4);
+        s.mesh.scale.set(sc, 1, sc);
+        s.mesh.material.opacity = 0.55 * Math.pow(1 - k, 1.25);
+    }
     for (const s of splashes) {
         s.life += dt;
         if (s.life >= s.maxLife) respawnSplash(s, camera.position);
@@ -199,6 +207,19 @@ const waterShared = {
 };
 const reflBias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
 const reflClipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -WATER_Y);
+let reflPlaneY = WATER_Y;
+function reflectionPlaneYAtFocus() { // плоскость отражения — на высоте воды у игрока: отражение СВОЕГО танка точное
+    try {
+        if (typeof allTanks !== 'undefined') {
+            const pt = allTanks.find(t => t.isPlayer && t.alive && t.pos);
+            if (pt) {
+                const rp = riverProfile(pt.pos.x, pt.pos.z);
+                return rp.p > 0.25 ? riverWaterY(pt.pos.x, pt.pos.z) : getGroundY(pt.pos.x, pt.pos.z) + 0.05;
+            }
+        }
+    } catch (e) { /* без игрока — старая плоскость */ }
+    return WATER_Y;
+}
 const waterRefl = { rt: reflectionRT, frames: 0 };
 let reflFrame = 0;
 const _reflDir = new THREE.Vector3(), _reflTarget = new THREE.Vector3(), _reflUp = new THREE.Vector3();
@@ -342,6 +363,22 @@ for (let i = 0; i < 44; i++) {
     puddleData.push({ x, z, y: y + 0.045, r: rad, sx: 1, syz: sy });
 }
 
+// Кольца дождя в КАЖДОЙ луже: по 2 кольца на лужицу, расходятся по кругу фазы.
+const puddleSplashes = [];
+for (const pd of puddleData) {
+    for (let i = 0; i < 2; i++) {
+        const mat = new THREE.MeshBasicMaterial({ map: splashTex || undefined, color: 0xe4f0f7, transparent: true, opacity: 0, depthWrite: false });
+        const mesh = new THREE.Mesh(splashTex ? splashPlaneGeo : splashRingGeo, mat);
+        mesh.frustumCulled = false;
+        mesh.renderOrder = 3;
+        const ang = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random() * 0.55);
+        mesh.position.set(pd.x + Math.cos(ang) * rr * pd.r * pd.sx, pd.y + 0.03, pd.z + Math.sin(ang) * rr * pd.r * pd.syz);
+        mesh.rotation.y = Math.random() * Math.PI;
+        scene.add(mesh);
+        puddleSplashes.push({ mesh, size: 0.24 + Math.random() * 0.2, life: Math.random() * 0.9, maxLife: 0.75 + Math.random() * 0.5 });
+    }
+}
+
 // Речка: лента воды по руслу. Уровень — дно осевой линии + 0.55 м, края уходят под берега.
 const riverMesh = (() => {
     const SEG = 90, HW = 8.5;
@@ -375,13 +412,20 @@ function updateWaterReflection() {
     const interval = isCoarseWeather ? 4 : (lvl === 'performance' ? 3 : 2);
     reflFrame++;
     if (reflFrame % interval !== 0) return;
+    { // плавно ведём зеркальную плоскость к высоте воды у игрока и синхронизируем шейдер/клип
+        const targetY = Math.max(-2.5, Math.min(2.5, reflectionPlaneYAtFocus()));
+        reflPlaneY += (targetY - reflPlaneY) * 0.25;
+        if (Math.abs(targetY - reflPlaneY) < 0.01) reflPlaneY = targetY;
+        waterShared.uPlaneY.value = reflPlaneY;
+        reflClipPlane.constant = -reflPlaneY;
+    }
     camera.getWorldDirection(_reflDir);
     reflCamera.fov = camera.fov;
     reflCamera.aspect = camera.aspect;
     reflCamera.updateProjectionMatrix();
-    reflCamera.position.set(camera.position.x, 2 * WATER_Y - camera.position.y, camera.position.z);
+    reflCamera.position.set(camera.position.x, 2 * reflPlaneY - camera.position.y, camera.position.z);
     _reflTarget.copy(camera.position).addScaledVector(_reflDir, 12);
-    _reflTarget.y = 2 * WATER_Y - _reflTarget.y;
+    _reflTarget.y = 2 * reflPlaneY - _reflTarget.y;
     _reflUp.set(camera.up.x, -camera.up.y, camera.up.z);
     reflCamera.up.copy(_reflUp);
     reflCamera.lookAt(_reflTarget);
@@ -390,6 +434,7 @@ function updateWaterReflection() {
     const hidden = [puddleGroup, rainMesh, riverMesh];
     mists.forEach(sp => hidden.push(sp));
     splashes.forEach(s => hidden.push(s.mesh));
+    if (typeof puddleSplashes !== 'undefined') puddleSplashes.forEach(s => hidden.push(s.mesh));
     const prevVis = hidden.map(o => o.visible);
     hidden.forEach(o => o.visible = false);
     const prevTone = renderer.toneMapping;
