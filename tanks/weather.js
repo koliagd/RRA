@@ -230,7 +230,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
         transparent: true, depthWrite: false,
         uniforms: {
             tReflect: waterShared.tReflect, uTexMatrix: waterShared.uTexMatrix, uTime: waterShared.uTime, uPlaneY: waterShared.uPlaneY, uTanks: waterShared.uTanks,
-            uBaseRefl: { value: baseRefl }, uEdgeFade: { value: edgeFade }, uWaveAmp: { value: edgeFade > 1.5 ? 0.08 : 0.0 }, // шаг 1: только река, только ambient-зыбь
+            uBaseRefl: { value: baseRefl }, uEdgeFade: { value: edgeFade }, uWaveAmp: { value: edgeFade > 1.5 ? 0.15 : 0.0 }, // v76: только река — ходовые валы (±15 см), лужи плоские
             uFogColor: { value: new THREE.Color(0x8a7a66) }
         },
         vertexShader: `
@@ -239,24 +239,26 @@ function makeWaterMaterial(baseRefl, edgeFade) {
             varying vec3 vWorldPos;
             varying vec4 vProj;
             varying vec2 vUv;
-            float swellH(vec2 xz, float t) { // ходовая зыбь: длины волн 7.1/5.1/3.4 м при шаге ленты 2 м — без алиасинга
-                return (sin(dot(xz, vec2(0.83, 0.31)) - t * 1.4) * 0.5
-                      + sin(dot(xz, vec2(-0.52, 1.13)) - t * 1.9 + 1.7) * 0.32
-                      + sin(dot(xz, vec2(1.71, -0.64)) - t * 2.6 + 4.1) * 0.18) * uWaveAmp;
+            float swellH(vec2 xz, float t) { // v76: валы вдоль течения (+x): длины 10.1/18.5 м — река поднимается и опускается целиком
+                float along = xz.x;
+                float h = sin(along * 0.62 - t * 1.7) * 0.55
+                      + sin(along * 0.34 - t * 1.1 + 1.3) * 0.45;
+                h *= 0.85 + 0.15 * sin(xz.y * 0.35 + along * 0.05 - t * 0.6); // гребень слегка ломаный, не прямая планка
+                return h * uWaveAmp;
             }
             void main() {
                 vUv = uv;
                 vec4 wp = modelMatrix * vec4(position, 1.0);
-                // Откат шагов 2–3: вершинного смещения от танков НЕТ — полосы возвращались именно с ним,
-                // ни порядок проекции (шаг 3а), ни плотная сетка (шаг 3б) не помогли. Геометрия — буквальный шаг 1:
+                // v76: вершинного смещения от танков НЕТ (оно было во всех полосатых версиях) — реакция на танк только во фрагменте.
+                // Поднимающаяся волна — ходовые валы вдоль течения: длины 10/18 м при шаге станций 0.75 м (≥13 точек на волну).
                 // шага 1: с ней полос не было. Проекцию считаем от неподвижной поверхности (отражение
                 // стабильно), волну добавляем только в финальную позицию. Реакция на танк — фрагментный шейдер.
                 vec4 rp = wp;
                 rp.y = 2.0 * uPlaneY - wp.y;
                 vProj = uTexMatrix * rp;
                 vWorldPos = wp.xyz;
-                float env = smoothstep(0.0, 0.20, uv.x) * (1.0 - smoothstep(0.80, 1.0, uv.x));
-                wp.y += swellH(wp.xz, uTime) * env; // шаг 1: ambient-зыбь
+                float env = pow(max(sin(uv.x * 3.14159), 0.0), 1.5); // середина реки ходит волнами, у берегов тихо
+                wp.y += swellH(wp.xz, uTime) * env; // v76: ходовые валы вдоль течения
                 gl_Position = projectionMatrix * viewMatrix * wp;
             }
         `,
@@ -459,7 +461,7 @@ for (const pd of puddleData) {
 
 // Речка: лента воды по руслу. Уровень — дно осевой линии + 0.55 м, края уходят под берега.
 const riverMesh = (() => {
-    const SEG = 90, ACROSS = 1, HW = 8.5; // откат к шагу 1 БУКВАЛЬНО: 2 вершины на ряд (только кромки, uv.x 0/1) — с этой лентой полос не было
+    const SEG = 240, ACROSS = 4, HW = 8.5; // v76: вдоль шаг 0.75 м, поперёк 4.25 м — валы 10–18 м сэмплируются ≥13 точками, полосам неоткуда взяться
     const pos = [], uv = [], idx = [];
     for (let i = 0; i <= SEG; i++) {
         const x = -90 + 180 * i / SEG;
