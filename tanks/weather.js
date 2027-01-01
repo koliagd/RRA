@@ -97,12 +97,12 @@ function updateRain(dt, focus) {
         let sx = vy * toCamZ - vz * toCamY, sy = vz * toCamX - vx * toCamZ, sz = vx * toCamY - vy * toCamX;
         const sl = Math.sqrt(sx * sx + sy * sy + sz * sz);
         if (sl > 1e-5) { sx /= sl; sy /= sl; sz /= sl; } else { sx = 1; sy = 0; sz = 0; }
-        const len = Math.min(2.1, Math.max(0.75, 0.5 + d.speed * 0.028 + dist * 0.010)); // выдержка: полоса растёт со скоростью и дистанцией
-        const wid = Math.min(0.045, Math.max(0.010, dist * 0.0028)) * (0.65 + d.shade * 0.35);
+        const len = Math.min(1.6, Math.max(0.75, 0.5 + d.speed * 0.028 + dist * 0.010)); // выдержка: полоса растёт со скоростью и дистанцией
+        const wid = Math.min(0.030, Math.max(0.010, dist * 0.0028)) * (0.65 + d.shade * 0.35);
         const tx = d.x - vx * len, ty = d.y - vy * len, tz = d.z - vz * len; // хвост полосы
         // глубина: вплотную к камере капли растворяются, дальние тонут в дымке
-        const env = smoothstepJs(1.2, 4.5, dist) * (1 - 0.75 * smoothstepJs(28, 68, dist));
-        const alpha = (0.10 + 0.17 * d.shade) * env * (0.85 + 0.15 * Math.sin(rainTime * 3 + d.wob));
+        const env = smoothstepJs(2.2, 5.5, dist) * (1 - 0.75 * smoothstepJs(28, 68, dist));
+        const alpha = (0.06 + 0.11 * d.shade) * env * (0.85 + 0.15 * Math.sin(rainTime * 3 + d.wob));
         const o = i * 18, co = i * 24, hw = wid / 2;
         // A хвост-слева, B хвост-справа, C голова-справа, D голова-слева; треугольники ABC, ACD
         rainPositions[o] = tx - sx * hw; rainPositions[o + 1] = ty - sy * hw; rainPositions[o + 2] = tz - sz * hw;
@@ -187,7 +187,8 @@ function updateSplashes(dt) {
 // отражение смешивается по Френелю, края луж мягко растворяются в мокрую землю.
 const WATER_Y = -0.32;
 const reflectionRT = new THREE.WebGLRenderTarget(isCoarseWeather ? 512 : 768, isCoarseWeather ? 512 : 768, {
-    minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter
+    minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+    type: (typeof HDR_OK !== 'undefined' && HDR_OK) ? THREE.HalfFloatType : THREE.UnsignedByteType
 });
 const reflCamera = new THREE.PerspectiveCamera(camera.fov, camera.aspect, 0.2, 600);
 const waterShared = {
@@ -238,21 +239,21 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 float ring = sin(length(cell) * 28.0 - uTime * 7.0) * 0.5 + 0.5;
                 ripple += vec2(ring - 0.5) * 0.45;
                 vec4 proj = vProj;
-                proj.xy += ripple * 0.0032 * proj.w;
+                proj.xy += ripple * 0.0022 * proj.w;
                 vec2 ruv = clamp(proj.xy / max(proj.w, 0.0001), 0.002, 0.998);
                 vec3 refl = texture2D(tReflect, ruv).rgb;
                 vec3 V = normalize(cameraPosition - wp);
                 float fres = pow(1.0 - max(V.y, 0.0), 3.0);
-                float reflective = clamp(uBaseRefl + (1.0 - uBaseRefl) * fres, 0.0, 1.0);
-                vec3 deep = vec3(0.045, 0.060, 0.052);
-                float alpha = 0.94;
+                float reflective = clamp(uBaseRefl + (0.78 - uBaseRefl) * fres, 0.0, 0.78); // зеркальность ограничена сверху: без «озера» на всю карту
+                vec3 deep = vec3(0.030, 0.045, 0.040);
+                float alpha = 0.82;
                 if (uEdgeFade > 0.5) {
                     float d = length(vUv - 0.5) * 2.0;
                     float ef = smoothstep(1.0, 0.68, d);
                     alpha *= ef;
                     deep *= mix(0.55, 1.0, ef); // тёмная мокрая кромка
                 }
-                vec3 col = mix(deep, refl * 0.92, reflective);
+                vec3 col = mix(deep, refl * 0.55, reflective);
                 float dist = length(cameraPosition - wp);
                 float fogF = 1.0 - exp(-0.0052 * 0.0052 * dist * dist);
                 col = mix(col, uFogColor, clamp(fogF, 0.0, 1.0));
@@ -264,17 +265,13 @@ function makeWaterMaterial(baseRefl, edgeFade) {
     });
 }
 
-// Пруд: одна плоскость на уровне низин — берега рисует сам рельеф.
-const pondMesh = new THREE.Mesh(new THREE.PlaneGeometry(ARENA, ARENA).rotateX(-Math.PI / 2), makeWaterMaterial(0.34, 0));
-pondMesh.position.y = WATER_Y;
-pondMesh.renderOrder = 1;
-pondMesh.frustumCulled = false;
-scene.add(pondMesh);
+// (Пруд на всю карту из прошлой версии убран по скриншоту пользователя: вода заливала
+// всё поле. Остаются только лужи — отражения у них теперь приглушённые, см. шейдер ниже.)
 
 // Лужи: плоские места без склона и выше пруда, тот же материал с мягкой кромкой.
 const puddleGroup = new THREE.Group();
 scene.add(puddleGroup);
-const mPuddle = makeWaterMaterial(0.42, 1);
+const mPuddle = makeWaterMaterial(0.30, 1);
 for (let i = 0; i < 26; i++) {
     let x = 0, z = 0, y = 0, rad = 2, sy = 0.8, ok = false;
     for (let tr = 0; tr < 8 && !ok; tr++) {
@@ -318,7 +315,7 @@ function updateWaterReflection() {
     reflCamera.lookAt(_reflTarget);
     reflCamera.updateMatrixWorld();
     waterShared.uTexMatrix.value.copy(reflBias).multiply(reflCamera.projectionMatrix).multiply(reflCamera.matrixWorldInverse);
-    const hidden = [pondMesh, puddleGroup, rainMesh];
+    const hidden = [puddleGroup, rainMesh];
     mists.forEach(sp => hidden.push(sp));
     splashes.forEach(s => hidden.push(s.mesh));
     const prevVis = hidden.map(o => o.visible);
@@ -344,9 +341,9 @@ function updateWaterReflection() {
 // --- ТУМАН сухой дымкой: большие мягкие спрайты у земли ---
 const mists = [];
 for (let i = 0; i < 12; i++) {
-    const mat = new THREE.SpriteMaterial({ map: glowTex, color: 0xc7d3dd, transparent: true, opacity: 0.05 + Math.random() * 0.04, depthWrite: false });
+    const mat = new THREE.SpriteMaterial({ map: glowTex, color: 0xc7d3dd, transparent: true, opacity: 0.03 + Math.random() * 0.03, depthWrite: false });
     const sp = new THREE.Sprite(mat);
-    const size = 26 + Math.random() * 22;
+    const size = 18 + Math.random() * 16;
     sp.scale.set(size, size * 0.4, 1);
     sp.position.set((Math.random() - 0.5) * 90, 3, (Math.random() - 0.5) * 90);
     scene.add(sp);
