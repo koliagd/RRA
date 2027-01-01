@@ -194,7 +194,8 @@ const reflCamera = new THREE.PerspectiveCamera(camera.fov, camera.aspect, 0.2, 6
 const waterShared = {
     tReflect: { value: reflectionRT.texture },
     uTexMatrix: { value: new THREE.Matrix4() },
-    uTime: { value: 0 }
+    uTime: { value: 0 },
+    uPlaneY: { value: WATER_Y } // зеркальная плоскость прохода отражения
 };
 const reflBias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
 const reflClipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -WATER_Y);
@@ -206,12 +207,13 @@ function makeWaterMaterial(baseRefl, edgeFade) {
     return new THREE.ShaderMaterial({
         transparent: true, depthWrite: false,
         uniforms: {
-            tReflect: waterShared.tReflect, uTexMatrix: waterShared.uTexMatrix, uTime: waterShared.uTime,
+            tReflect: waterShared.tReflect, uTexMatrix: waterShared.uTexMatrix, uTime: waterShared.uTime, uPlaneY: waterShared.uPlaneY,
             uBaseRefl: { value: baseRefl }, uEdgeFade: { value: edgeFade },
             uFogColor: { value: new THREE.Color(0x9db2c2) }
         },
         vertexShader: `
             uniform mat4 uTexMatrix;
+            uniform float uPlaneY;
             varying vec3 vWorldPos;
             varying vec4 vProj;
             varying vec2 vUv;
@@ -219,7 +221,9 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 vUv = uv;
                 vec4 wp = modelMatrix * vec4(position, 1.0);
                 vWorldPos = wp.xyz;
-                vProj = uTexMatrix * wp;
+                vec4 rp = wp;
+                rp.y = 2.0 * uPlaneY - wp.y; // отражённая точка: направление из зеркальной камеры = настоящее отражённое направление (небо не «уезжает» под углом)
+                vProj = uTexMatrix * rp;
                 gl_Position = projectionMatrix * viewMatrix * wp;
             }
         `,
@@ -244,11 +248,20 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 ripple += ripple2 * 0.40;
                 vec4 proj = vProj;
                 proj.xy += ripple * 0.0033 * proj.w;
-                vec2 ruv = clamp(proj.xy / max(proj.w, 0.0001), 0.002, 0.998);
+                vec2 rawUv = (proj.w > 0.0) ? proj.xy / max(proj.w, 0.0001) : vec2(-1.0);
+                vec2 ruv = clamp(rawUv, 0.002, 0.998);
                 vec3 refl = texture2D(tReflect, ruv).rgb;
                 float rl = dot(refl, vec3(0.299, 0.587, 0.114));
-                refl = mix(vec3(rl), refl, 0.55) * vec3(1.05, 0.98, 0.88); // небо в отражении серо-тёплое, не синее
+                refl = mix(vec3(rl), refl, 0.72) * vec3(1.04, 0.99, 0.92); // небо в отражении серо-тёплое, цвета избушек/танков читаются
                 vec3 V = normalize(cameraPosition - wp);
+                // За краями зеркального кадра clamp мажет кромкой (бежевой землёй) — на скользящих углах
+                // это и было «пропавшим отражением». Подменяем процедурным небом по отражённому лучу.
+                float edgeF = smoothstep(-0.02, 0.10, rawUv.x) * (1.0 - smoothstep(0.90, 1.02, rawUv.x))
+                            * smoothstep(-0.02, 0.10, rawUv.y) * (1.0 - smoothstep(0.90, 1.02, rawUv.y));
+                if (proj.w <= 0.0) edgeF = 0.0;
+                vec3 Rr = normalize(vec3(-V.x, abs(V.y), -V.z));
+                vec3 skyFallback = mix(vec3(0.50, 0.57, 0.63), vec3(0.19, 0.27, 0.39), pow(clamp(Rr.y, 0.0, 1.0), 0.55));
+                refl = mix(skyFallback, refl, edgeF);
                 float fres = pow(1.0 - max(V.y, 0.0), 3.0);
                 float reflective = clamp(uBaseRefl + (0.95 - uBaseRefl) * fres, 0.0, 0.95);
                 vec3 deep = vec3(0.038, 0.034, 0.026);
@@ -266,7 +279,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                     deep *= mix(0.6, 1.0, ef);
                 }
                 alpha *= mix(0.72, 1.0, reflective); // сверху вниз лужа прозрачнее: виден мокрый грунт, а не бумага
-                vec3 col = mix(deep, refl * 0.85, reflective);
+                vec3 col = mix(deep, refl * 0.95, reflective);
                 float dist = length(cameraPosition - wp);
                 float fogF = 1.0 - exp(-0.0042 * 0.0042 * dist * dist);
                 col = mix(col, uFogColor, clamp(fogF, 0.0, 1.0));
@@ -284,7 +297,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
 // Лужи: плоские места без склона и выше пруда, тот же материал с мягкой кромкой.
 const puddleGroup = new THREE.Group();
 scene.add(puddleGroup);
-const mPuddle = makeWaterMaterial(0.34, 1);
+const mPuddle = makeWaterMaterial(0.44, 1);
 for (let i = 0; i < 44; i++) {
     let x = 0, z = 0, y = 0, rad = 2, sy = 0.8, ok = false;
     for (let tr = 0; tr < 8 && !ok; tr++) {
@@ -350,7 +363,7 @@ const riverMesh = (() => {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
-    const m = new THREE.Mesh(g, makeWaterMaterial(0.38, 2));
+    const m = new THREE.Mesh(g, makeWaterMaterial(0.52, 2));
     m.renderOrder = 1;
     m.frustumCulled = false;
     scene.add(m);
