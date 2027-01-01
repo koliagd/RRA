@@ -262,9 +262,9 @@ function updateTracks(dt) {
                 while (t._dustAcc >= 1) {
                     t._dustAcc -= 1;
                     const side = Math.random() < .5 ? -1 : 1;
-                    const p = t.pos.clone().addScaledVector(f2, -1.6).addScaledVector(r2, side * off2);
-                    p.y = getGroundY(p.x, p.z) + .35;
-                    spawnFxSprite(p, { color: 0xa8946f, size: .7 + Math.random() * .6 + sn * .5, life: .6 + Math.random() * .5, opacity: .16 + sn * .2, additive: false, grow: 2.2, vel: f2.clone().multiplyScalar(-.8 - Math.random()).add(new THREE.Vector3((Math.random() - 0.5) * 1.2, .7 + Math.random() * .9, (Math.random() - 0.5) * 1.2)) });
+                    const p = t.pos.clone().addScaledVector(f2, -1.8 + Math.random() * 3.4).addScaledVector(r2, side * off2);
+                    p.y = getGroundY(p.x, p.z) + .3;
+                    spawnFxSprite(p, { color: 0xa8946f, size: .6 + Math.random() * .5 + sn * .4, life: .6 + Math.random() * .5, opacity: .15 + sn * .18, additive: false, grow: 2.0, vel: r2.clone().multiplyScalar(side * (.7 + Math.random())).addScaledVector(f2, -.3 - Math.random() * .6).add(new THREE.Vector3(0, .7 + Math.random() * .9, 0)) });
                 }
             }
         }

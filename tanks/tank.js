@@ -357,16 +357,6 @@ class Tank {
         this.rollVel = (this.rollVel + tr * dt) * Math.pow(0.04, dt);
         this.roll = Math.max(-0.5, Math.min(0.5, this.roll + this.rollVel * dt));
         this.wheels.forEach(w => w.rotation.x += fSpd * dt * 3.6);
-        if (Math.abs(fSpd) > 4) {
-            this.dustT -= dt;
-            if (this.dustT <= 0) {
-                this.dustT = 0.08 + Math.random() * 0.05;
-                const rear = this.pos.clone().addScaledVector(fwd, -1.7);
-                rear.y = getGroundY(rear.x, rear.z) + 0.35;
-                spawnFxSprite(rear, { color: 0x6f6250, size: 0.8, life: 0.6, opacity: 0.34, additive: false, grow: 1.7, vel: new THREE.Vector3((Math.random() - 0.5) * 0.8, 0.9 + Math.random() * 0.5, (Math.random() - 0.5) * 0.8) }); // дождь: мокрые брызги грязи
-            }
-        }
-
         if (target) {
             const dx = target.x - this.pos.x, dz = target.z - this.pos.z;
             let loc = Math.atan2(dx, dz) - this.yaw;
@@ -420,6 +410,18 @@ class Tank {
             for (let i = 0; i < 2; i++) {
                 const aim = tp.clone().addScaledVector(homingTank.vel, flight);
                 aim.y += 0.5 * sp.shellGrav * flight * flight; // на падение снаряда за время полёта
+                dir.subVectors(aim, mzl).normalize();
+                flight = mzl.distanceTo(aim) / sp.shellSpd;
+            }
+        }
+        else if (this.isPlayer && typeof currentAimPt !== 'undefined' && currentAimPt && currentAimPt.lengthSq() > 0) {
+            // Без снайпера снаряд стабильно уходил выше точки прицела (высота пивота
+            // в формуле наведения башни выдуманная): сводим выстрел точно в точку
+            // луча камеры с компенсацией падения снаряда — куда прицел, туда летит.
+            let flight = mzl.distanceTo(currentAimPt) / sp.shellSpd;
+            for (let i = 0; i < 2; i++) {
+                const aim = currentAimPt.clone();
+                aim.y += 0.5 * sp.shellGrav * flight * flight;
                 dir.subVectors(aim, mzl).normalize();
                 flight = mzl.distanceTo(aim) / sp.shellSpd;
             }

@@ -35,6 +35,7 @@ const msgEl = document.getElementById('msg'), msgTitleEl = document.getElementBy
     msgDescEl = document.getElementById('msg-desc'), msgBtnEl = document.getElementById('msg-btn');
 const _aimDir = new THREE.Vector3(), _aimFar = new THREE.Vector3();
 var reticleLockTank = null; // танк под прицелом прямо сейчас (выстрел игрока по нему — гарантированный)
+var currentAimPt = null; // точка луча прицела: выстрел игрока сводится точно в неё
 const _h1 = new THREE.Vector3(), _h2 = new THREE.Vector3(), _h3 = new THREE.Vector3(), _h4 = new THREE.Vector3();
 let lastRange = -1, lastRespawnSec = -1;
 
@@ -98,6 +99,7 @@ function animate(now) {
     const hits = ray.intersectObjects([...enemies.filter(e => e.alive).map(e => e.hull), ...blocks.map(b => b.mesh), ...colliders], true);
     const hit = hits.find(h => h.distance > 3);
     const aimPt = hit ? hit.point : ray.ray.at(230, _aimFar);
+    currentAimPt = aimPt;
     // Захват цели: первый объект луча — корпус живого врага? Прицел зеленеет, внизу дистанция.
     let lockTank = null;
     if (hit) {
