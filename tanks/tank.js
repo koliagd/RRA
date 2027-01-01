@@ -49,13 +49,13 @@ function buildProceduralTank(tank) {
     // сталь — почти зеркальная в бликах, резина/грязь — матовые, но с влажным отблеском.
     const mArmor = new THREE.MeshPhysicalMaterial({
         map: armorMaps.map,
-        bumpMap: armorMaps.bumpMap, bumpScale: 0.06,
+        bumpMap: armorMaps.bumpMap, bumpScale: 0.09,
         roughnessMap: armorMaps.roughnessMap, roughness: 0.85,
         metalnessMap: armorMaps.metalnessMap, metalness: 1.0,
-        clearcoat: 0.45, clearcoatRoughness: 0.55,
-        envMapIntensity: 1.15
+        clearcoat: 0.28, clearcoatRoughness: 0.7,
+        envMapIntensity: 0.95
     });
-    const mAccent = new THREE.MeshPhysicalMaterial({ color: tank.accent, bumpMap: armorMaps.bumpMap, bumpScale: 0.04, roughness: 0.55, metalness: 0.35, clearcoat: 0.3, clearcoatRoughness: 0.6, envMapIntensity: 1.0 });
+    const mAccent = new THREE.MeshPhysicalMaterial({ color: tank.accent, bumpMap: armorMaps.bumpMap, bumpScale: 0.06, roughness: 0.65, metalness: 0.25, clearcoat: 0.18, clearcoatRoughness: 0.7, envMapIntensity: 0.75 });
     const mMudParts = new THREE.MeshPhysicalMaterial({ color: 0x3d2f21, bumpMap: armorMaps.bumpMap, bumpScale: 0.08, roughness: 0.95, metalness: 0.05, envMapIntensity: 0.5 });
     const mSteel = new THREE.MeshPhysicalMaterial({ color: 0x59616b, roughness: 0.38, metalness: 0.9, envMapIntensity: 1.4 });
     const mDarkSteel = new THREE.MeshPhysicalMaterial({ color: 0x2e3438, roughness: 0.5, metalness: 0.85, envMapIntensity: 1.1 });
@@ -63,12 +63,12 @@ function buildProceduralTank(tank) {
         map: trackMaps.map, bumpMap: trackMaps.bumpMap, bumpScale: 0.05,
         roughnessMap: trackMaps.roughnessMap, roughness: 0.85,
         metalnessMap: trackMaps.metalnessMap, metalness: 0.9,
-        clearcoat: 0.25, clearcoatRoughness: 0.7, envMapIntensity: 1.2
+        clearcoat: 0.25, clearcoatRoughness: 0.7, envMapIntensity: 0.9
     });
     const mRubber = new THREE.MeshPhysicalMaterial({ color: 0x23201c, roughness: 0.82, metalness: 0.1, envMapIntensity: 0.7 });
-    const mGlass = new THREE.MeshPhysicalMaterial({ color: 0x11161d, roughness: 0.08, metalness: 0.1, clearcoat: 1.0, clearcoatRoughness: 0.08, envMapIntensity: 2.2 });
-    const mLamp = new THREE.MeshStandardMaterial({ color: 0xfff200, emissive: 0xffeaa7, emissiveIntensity: 2.6, roughness: 0.35 });
-    const mTail = new THREE.MeshStandardMaterial({ color: 0xff3f34, emissive: 0xff3f34, emissiveIntensity: 1.9, roughness: 0.4 });
+    const mGlass = new THREE.MeshPhysicalMaterial({ color: 0x11161d, roughness: 0.15, metalness: 0.1, clearcoat: 0.8, clearcoatRoughness: 0.18, envMapIntensity: 1.4 });
+    const mLamp = new THREE.MeshStandardMaterial({ color: 0xffe9b0, emissive: 0xffdf8a, emissiveIntensity: 1.15, roughness: 0.35 });
+    const mTail = new THREE.MeshStandardMaterial({ color: 0xff3f34, emissive: 0xff3f34, emissiveIntensity: 1.0, roughness: 0.4 });
     const mBore = new THREE.MeshBasicMaterial({ color: 0x040404 });
     [mArmor, mAccent, mMudParts, mSteel, mDarkSteel, mTrack, mRubber, mGlass, mLamp, mTail].forEach(applyAerialPerspective);
 
