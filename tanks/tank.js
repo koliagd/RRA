@@ -51,24 +51,25 @@ function buildProceduralTank(tank) {
         map: armorMaps.map,
         bumpMap: armorMaps.bumpMap, bumpScale: 0.09,
         roughnessMap: armorMaps.roughnessMap, roughness: 0.85,
-        metalnessMap: armorMaps.metalnessMap, metalness: 1.0,
-        clearcoat: 0.28, clearcoatRoughness: 0.7,
-        envMapIntensity: 0.95
+        metalnessMap: armorMaps.metalnessMap, metalness: 0.55,
+        clearcoat: 0.12, clearcoatRoughness: 0.55,
+        envMapIntensity: 0.55
     });
-    const mAccent = new THREE.MeshPhysicalMaterial({ color: tank.accent, bumpMap: armorMaps.bumpMap, bumpScale: 0.06, roughness: 0.65, metalness: 0.25, clearcoat: 0.18, clearcoatRoughness: 0.7, envMapIntensity: 0.6 });
+    const mAccent = new THREE.MeshPhysicalMaterial({ color: tank.accent, bumpMap: armorMaps.bumpMap, bumpScale: 0.06, roughness: 0.68, metalness: 0.25, clearcoat: 0.1, clearcoatRoughness: 0.6, envMapIntensity: 0.45 });
     const mMudParts = new THREE.MeshPhysicalMaterial({ color: 0x3d2f21, bumpMap: armorMaps.bumpMap, bumpScale: 0.08, roughness: 0.95, metalness: 0.05, envMapIntensity: 0.5 });
-    const mSteel = new THREE.MeshPhysicalMaterial({ color: 0x4a5058, roughness: 0.45, metalness: 0.75, envMapIntensity: 0.9 });
-    const mDarkSteel = new THREE.MeshPhysicalMaterial({ color: 0x2e3438, roughness: 0.5, metalness: 0.8, envMapIntensity: 0.85 });
+    const mSteel = new THREE.MeshPhysicalMaterial({ color: 0x3a4046, roughness: 0.52, metalness: 0.65, envMapIntensity: 0.5 });
+    const mDarkSteel = new THREE.MeshPhysicalMaterial({ color: 0x2e3438, roughness: 0.55, metalness: 0.7, envMapIntensity: 0.5 });
+    const mBarrel = new THREE.MeshPhysicalMaterial({ color: tank.accent, bumpMap: armorMaps.bumpMap, bumpScale: 0.05, roughness: 0.55, metalness: 0.35, clearcoat: 0.1, clearcoatRoughness: 0.6, envMapIntensity: 0.35 }); // ствол — в цвет корпуса, без хромовых бликов
     const mTrack = new THREE.MeshPhysicalMaterial({
         map: trackMaps.map, bumpMap: trackMaps.bumpMap, bumpScale: 0.05,
         roughnessMap: trackMaps.roughnessMap, roughness: 0.85,
-        metalnessMap: trackMaps.metalnessMap, metalness: 0.9,
-        clearcoat: 0.25, clearcoatRoughness: 0.7, envMapIntensity: 0.9
+        metalnessMap: trackMaps.metalnessMap, metalness: 0.6,
+        clearcoat: 0.1, clearcoatRoughness: 0.6, envMapIntensity: 0.55
     });
     const mRubber = new THREE.MeshPhysicalMaterial({ color: 0x23201c, roughness: 0.82, metalness: 0.1, envMapIntensity: 0.7 });
-    const mGlass = new THREE.MeshPhysicalMaterial({ color: 0x11161d, roughness: 0.15, metalness: 0.1, clearcoat: 0.8, clearcoatRoughness: 0.18, envMapIntensity: 1.4 });
-    const mLamp = new THREE.MeshStandardMaterial({ color: 0xffe9b0, emissive: 0xffdf8a, emissiveIntensity: 1.15, roughness: 0.35 });
-    const mTail = new THREE.MeshStandardMaterial({ color: 0xff3f34, emissive: 0xff3f34, emissiveIntensity: 1.0, roughness: 0.4 });
+    const mGlass = new THREE.MeshPhysicalMaterial({ color: 0x11161d, roughness: 0.15, metalness: 0.1, clearcoat: 0.5, clearcoatRoughness: 0.18, envMapIntensity: 0.8 });
+    const mLamp = new THREE.MeshStandardMaterial({ color: 0xffe9b0, emissive: 0xffdf8a, emissiveIntensity: 0.9, roughness: 0.35 });
+    const mTail = new THREE.MeshStandardMaterial({ color: 0x8a1f1a, emissive: 0x7a1712, emissiveIntensity: 0.45, roughness: 0.45 }); // задние фонари тёмно-красные, не розовые светобоксы
     const mBore = new THREE.MeshBasicMaterial({ color: 0x040404 });
     [mArmor, mAccent, mMudParts, mSteel, mDarkSteel, mTrack, mRubber, mGlass, mLamp, mTail].forEach(applyAerialPerspective);
 
@@ -178,7 +179,7 @@ function buildProceduralTank(tank) {
             tank.wheels.push(w);
         });
         [-0.455, 0.455].forEach(fz => {
-            const sp = mk(new THREE.CylinderGeometry(wheelR * 0.92, wheelR * 0.92, 0.36, 10), mSteel, [tx, -0.18, fz * V.trackL], tank.hull);
+            const sp = mk(new THREE.CylinderGeometry(wheelR * 0.92, wheelR * 0.92, 0.36, 10), mDarkSteel, [tx, -0.18, fz * V.trackL], tank.hull);
             sp.rotation.z = Math.PI / 2;
             tank.wheels.push(sp);
         });
@@ -213,7 +214,7 @@ function buildProceduralTank(tank) {
     // Командирская башенка с люком и перископами, люк заряжающего
     mk(new THREE.CylinderGeometry(0.26 * TS, 0.29 * TS, 0.17 * TS, 14), mAccent, [-0.28 * TS, 0.66 * TS, -0.25 * TS], tank.turret);
     mk(new THREE.CylinderGeometry(0.24 * TS, 0.24 * TS, 0.05, 14), mArmor, [-0.28 * TS, 0.77 * TS, -0.25 * TS], tank.turret);
-    mk(new THREE.CylinderGeometry(0.18 * TS, 0.2 * TS, 0.08, 12), mSteel, [0.28 * TS, 0.64 * TS, -0.2 * TS], tank.turret);
+    mk(new THREE.CylinderGeometry(0.18 * TS, 0.2 * TS, 0.08, 12), mBarrel, [0.28 * TS, 0.64 * TS, -0.2 * TS], tank.turret);
     [-0.16, 0.16].forEach(off => mk(new THREE.BoxGeometry(0.18 * TS, 0.1 * TS, 0.12), mGlass, [off * TS - 0.28 * TS, 0.72 * TS, 0.05 * TS], tank.turret));
     // Антенна, рулон брезента сзади, запасные звенья гусеницы на левом борту башни
     const ant = mk(new THREE.CylinderGeometry(0.012, 0.022, 1.35 * TS, 6), mSteel, [-0.42 * TS, 1.2 * TS, -0.78 * TS], tank.turret);
@@ -257,13 +258,13 @@ function buildProceduralTank(tank) {
 
     const mantlet = mk(new THREE.CylinderGeometry(0.24 * BR, 0.27 * BR, 0.56 * TS, 12), mAccent, [0, 0, 0.06], tank.barrel);
     mantlet.rotation.x = Math.PI / 2;
-    const gunTube = mk(new THREE.CylinderGeometry(0.085 * BR, 0.125 * BR, V.barrelLen, 16), mArmor, [0, 0, V.barrelLen / 2 + 0.03], tank.barrel);
+    const gunTube = mk(new THREE.CylinderGeometry(0.085 * BR, 0.125 * BR, V.barrelLen, 16), mBarrel, [0, 0, V.barrelLen / 2 + 0.03], tank.barrel);
     gunTube.rotation.x = Math.PI / 2;
     [0.35, 0.6, 0.85].forEach(f => { // теплозащитные муфты ствола
-        const sleeve = mk(new THREE.CylinderGeometry(0.125 * BR, 0.125 * BR, 0.18, 14), mAccent, [0, 0, V.barrelLen * f], tank.barrel);
+        const sleeve = mk(new THREE.CylinderGeometry(0.125 * BR, 0.125 * BR, 0.18, 14), mBarrel, [0, 0, V.barrelLen * f], tank.barrel);
         sleeve.rotation.x = Math.PI / 2;
     });
-    const fume = mk(new THREE.CylinderGeometry(0.135 * BR, 0.135 * BR, 0.36, 14), mSteel, [0, 0, V.barrelLen * 0.58], tank.barrel);
+    const fume = mk(new THREE.CylinderGeometry(0.135 * BR, 0.135 * BR, 0.36, 14), mBarrel, [0, 0, V.barrelLen * 0.58], tank.barrel);
     fume.rotation.x = Math.PI / 2;
     mk(new THREE.BoxGeometry(0.22 * BR, 0.17 * BR, 0.32), mDarkSteel, [0, 0, V.barrelLen + 0.07], tank.barrel); // дульный тормоз
     const bore = new THREE.Mesh(new THREE.CircleGeometry(0.06 * BR, 12), mBore); // тёмный канал ствола

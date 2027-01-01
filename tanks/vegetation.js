@@ -14,7 +14,7 @@ function vegRnd() {
 {
     const bladeGeo = new THREE.ConeGeometry(0.045, 0.42, 4);
     bladeGeo.translate(0, 0.16, 0);
-    const bladeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1.0, metalness: 0, envMapIntensity: 0.35 });
+    const bladeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1.0, metalness: 0, envMapIntensity: 0.2 });
     applyAerialPerspective(bladeMat);
 
     const COUNT = 4200;
@@ -42,7 +42,7 @@ function vegRnd() {
         pv.set(x, y - 0.03, z);
         m4.compose(pv, q, sc);
         grass.setMatrixAt(placed, m4);
-        col.setHSL(0.23 + vegRnd() * 0.06, 0.38 + vegRnd() * 0.22, 0.17 + vegRnd() * 0.13);
+        col.setHSL(0.23 + vegRnd() * 0.06, 0.30 + vegRnd() * 0.18, 0.13 + vegRnd() * 0.10);
         grass.setColorAt(placed, col);
         placed++;
     }
@@ -76,8 +76,8 @@ function vegRnd() {
         pv.set(px, getGroundY(px, pz) - 0.06, pz);
         m4.compose(pv, q, sc);
         reeds.setMatrixAt(i, m4);
-        if (vegRnd() < 0.22) col.setHSL(0.09, 0.35, 0.20 + vegRnd() * 0.1); // сухой камыш
-        else col.setHSL(0.20 + vegRnd() * 0.07, 0.4 + vegRnd() * 0.2, 0.16 + vegRnd() * 0.14);
+        if (vegRnd() < 0.22) col.setHSL(0.09, 0.28, 0.15 + vegRnd() * 0.07); // сухой камыш
+        else col.setHSL(0.20 + vegRnd() * 0.07, 0.32 + vegRnd() * 0.16, 0.12 + vegRnd() * 0.11);
         reeds.setColorAt(i, col);
     }
     reeds.receiveShadow = true;
@@ -88,7 +88,7 @@ function vegRnd() {
 // --- Деревья по краям поля: ствол + плоские (flat-shading) кроны ---
 {
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5d3f27, roughness: 0.95, bumpMap: woodMaps.bumpMap, bumpScale: 0.12, envMapIntensity: 0.5 });
-    const leafMats = [0x40652a, 0x527a33, 0x35541f].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 1.0, flatShading: true, envMapIntensity: 0.4 }));
+    const leafMats = [0x2f4d20, 0x3e6128, 0x27401a].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 1.0, flatShading: true, envMapIntensity: 0.25 }));
     [trunkMat, ...leafMats].forEach(applyAerialPerspective);
 
     const treeSpots = [
