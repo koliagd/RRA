@@ -257,33 +257,50 @@ function makeWaterMaterial(baseRefl, edgeFade) {
             varying vec3 vWorldPos;
             varying vec4 vProj;
             varying vec2 vUv;
+            float whash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+            float wnoise(vec2 p) {
+                vec2 i = floor(p), f = fract(p);
+                f = f * f * (3.0 - 2.0 * f);
+                return mix(mix(whash(i), whash(i + vec2(1.0, 0.0)), f.x),
+                           mix(whash(i + vec2(0.0, 1.0)), whash(i + vec2(1.0, 1.0)), f.x), f.y);
+            }
+            float wfbm(vec2 p) {
+                float v = 0.0, a = 0.5;
+                for (int i = 0; i < 4; i++) { v += a * wnoise(p); p = p * 2.03 + vec2(17.3, 9.1); a *= 0.5; }
+                return v;
+            }
             void main() {
                 vec3 wp = vWorldPos;
-                vec2 ripple = vec2(
-                    sin(wp.x * 1.35 + uTime * 1.25) + sin(wp.x * 0.45 - wp.z * 0.70 + uTime * 0.65),
-                    sin(wp.z * 1.50 - uTime * 1.05) + sin(wp.z * 0.55 + wp.x * 0.60 - uTime * 0.80));
-                vec2 cell = fract(wp.xz * 1.4 + vec2(uTime * 0.13, uTime * 0.09)) - 0.5;
-                float ring = sin(length(cell) * 28.0 - uTime * 7.0) * 0.5 + 0.5;
-                ripple += vec2(ring - 0.5) * 0.70;
-                vec2 ripple2 = vec2(
-                    sin(dot(wp.xz, vec2(2.3, 1.1)) + uTime * 1.7) + sin(dot(wp.xz, vec2(-0.8, 2.9)) - uTime * 1.3),
-                    sin(dot(wp.xz, vec2(1.2, -2.6)) - uTime * 1.5) + sin(dot(wp.xz, vec2(3.1, 0.7)) + uTime * 1.1));
-                ripple += ripple2 * 0.40;
+                // --- Волны: шумовая модель (fbm + доменный варп + градиент-база нормали).
+                // Никаких чистых синусоид: нет периода — глаз не находит «рисунок». ---
+                vec2 fp = wp.xz * 0.5;
+                vec2 drift = (uEdgeFade > 1.5) ? vec2(-uTime * 0.45, uTime * 0.05)  // река: поле плывёт вниз по течению (+x)
+                                              : vec2(uTime * 0.16, uTime * 0.10);   // лужи: медленный ветровой дрейф
+                vec2 warp = vec2(wfbm(fp * 1.35 + 7.7), wfbm(fp * 1.35 - 3.1)) * 1.7;
+                vec2 baseP = fp + drift + warp;
+                float n0 = wfbm(baseP);
+                float ew = 0.4;
+                float nxw = wfbm(baseP + vec2(ew, 0.0));
+                float nzw = wfbm(baseP + vec2(0.0, ew));
+                vec2 grad = vec2(nxw - n0, nzw - n0) / ew;
+                float waveN = clamp((n0 - 0.5) * 1.7 + (nxw + nzw - 2.0 * n0) * 0.9, -1.2, 1.2);
+                // Дождевая рябь: кольца ячеек, разбитые шумом по фазе и амплитуде (не ровная сетка)
+                vec2 cell = fract(wp.xz * 1.35 + vec2(uTime * 0.11, uTime * 0.08)) - 0.5;
+                float ring = sin(length(cell) * 26.0 - uTime * 6.5 + n0 * 7.0) * 0.5 + 0.5;
+                float ringAmp = 0.35 + 0.65 * wnoise(wp.xz * 0.7 + vec2(uTime * 0.05, -uTime * 0.04));
                 vec4 proj = vProj;
-                proj.xy += ripple * 0.0042 * proj.w;
-                // Волны: ходячая рябь + у реки течение полосами вдоль русла.
-                float waveN = sin(wp.x * 2.1 - uTime * 2.6 + sin(wp.z * 1.7 + uTime * 1.3) * 1.2) * 0.6
-                            + sin(wp.z * 2.6 + wp.x * 0.8 - uTime * 2.0) * 0.4;
-                if (uEdgeFade > 1.5) waveN += 0.55 * sin(vUv.y * 22.0 - uTime * 3.2 + sin(vUv.x * 6.2831) * 1.5);
-                proj.xy += vec2(sin(wp.z * 2.3 + uTime * 2.2), sin(wp.x * 2.0 - uTime * 2.6)) * 0.0045 * proj.w * (0.6 + 0.4 * waveN);
-                // Танки в воде: расходящиеся кольца от корпуса + пена у бортов.
+                proj.xy += (grad * 0.011 + vec2(ring - 0.5) * 0.005 * ringAmp) * proj.w;
+                // Танки в воде: кольца и пена, разорванные шумом (фаза/амплитуда зависят от направления) — не идеальные окружности
                 float foam = 0.0;
                 for (int i = 0; i < 6; i++) {
                     vec4 tk = uTanks[i];
-                    float td = length(wp.xz - tk.xy);
-                    float tw = sin(td * 7.0 - uTime * 5.0) * exp(-td * 0.32) * tk.z;
-                    proj.xy += vec2(tw * 0.012) * proj.w;
-                    foam += smoothstep(3.4, 1.7, td) * tk.z * (0.45 + 0.35 * sin(td * 9.0 - uTime * 6.0));
+                    vec2 dv = wp.xz - tk.xy;
+                    float td = length(dv);
+                    vec2 dirv = dv / max(td, 0.05);
+                    float angN = wnoise(dirv * 2.3 + vec2(td * 0.25 - uTime * 0.55, uTime * 0.45));
+                    float tw = sin(td * 6.5 - uTime * 4.6 + (angN - 0.5) * 5.0) * exp(-td * 0.3) * tk.z * (0.3 + 0.7 * angN);
+                    proj.xy += vec2(tw * 0.011) * proj.w;
+                    foam += smoothstep(3.4, 1.7, td) * tk.z * (0.25 + 0.55 * angN) * (0.65 + 0.35 * sin(td * 8.0 - uTime * 5.5 + (angN - 0.5) * 4.0));
                 }
                 foam = clamp(foam, 0.0, 0.65);
                 vec2 rawUv = (proj.w > 0.0) ? proj.xy / max(proj.w, 0.0001) : vec2(-1.0);
@@ -300,11 +317,11 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 vec3 Rr = normalize(vec3(-V.x, abs(V.y), -V.z));
                 vec3 skyFallback = mix(vec3(0.47, 0.53, 0.58), vec3(0.23, 0.29, 0.35), pow(clamp(Rr.y, 0.0, 1.0), 0.55));
                 refl = mix(skyFallback, refl, edgeF);
-                refl *= 0.82 + 0.36 * pow(0.5 + 0.5 * waveN, 2.0); // блики на гребнях волн
+                refl *= clamp(0.90 + waveN * 0.22 + grad.x * 0.18 + grad.y * 0.12, 0.55, 1.35); // блики по склонам волн
                 float fres = pow(1.0 - max(V.y, 0.0), 3.0);
                 float reflective = clamp(uBaseRefl + (0.95 - uBaseRefl) * fres, 0.0, 0.95);
                 vec3 deep = vec3(0.038, 0.034, 0.026);
-                float patchN = sin(wp.x * 0.55 + sin(wp.z * 0.40) * 1.7) * sin(wp.z * 0.50 + sin(wp.x * 0.35) * 1.3);
+                float patchN = (wnoise(wp.xz * 0.32 + 4.7) - 0.5) * 2.0; // грязевые пятна тоже шумом, не синусами
                 deep *= 0.86 + 0.20 * patchN; // пятна светлее/темнее: поверхность не монотонная (имя не patch: это ключевое слово GLSL ES 3.0)
                 deep *= 0.90 + 0.16 * waveN; // полосы волн видны и там, где отражение слабое
                 float alpha = 0.82;
