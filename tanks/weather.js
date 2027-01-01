@@ -203,7 +203,8 @@ const waterShared = {
     tReflect: { value: reflectionRT.texture },
     uTexMatrix: { value: new THREE.Matrix4() },
     uTime: { value: 0 },
-    uPlaneY: { value: WATER_Y } // зеркальная плоскость прохода отражения
+    uPlaneY: { value: WATER_Y }, // зеркальная плоскость прохода отражения
+    uTanks: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] } // x,z,сила воды,0 — кольца/пена от танков
 };
 const reflBias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
 const reflClipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -WATER_Y);
@@ -228,7 +229,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
     return new THREE.ShaderMaterial({
         transparent: true, depthWrite: false,
         uniforms: {
-            tReflect: waterShared.tReflect, uTexMatrix: waterShared.uTexMatrix, uTime: waterShared.uTime, uPlaneY: waterShared.uPlaneY,
+            tReflect: waterShared.tReflect, uTexMatrix: waterShared.uTexMatrix, uTime: waterShared.uTime, uPlaneY: waterShared.uPlaneY, uTanks: waterShared.uTanks,
             uBaseRefl: { value: baseRefl }, uEdgeFade: { value: edgeFade },
             uFogColor: { value: new THREE.Color(0x9db2c2) }
         },
@@ -251,6 +252,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
         fragmentShader: `
             uniform sampler2D tReflect;
             uniform float uTime, uBaseRefl, uEdgeFade;
+            uniform vec4 uTanks[6];
             uniform vec3 uFogColor;
             varying vec3 vWorldPos;
             varying vec4 vProj;
@@ -268,7 +270,22 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                     sin(dot(wp.xz, vec2(1.2, -2.6)) - uTime * 1.5) + sin(dot(wp.xz, vec2(3.1, 0.7)) + uTime * 1.1));
                 ripple += ripple2 * 0.40;
                 vec4 proj = vProj;
-                proj.xy += ripple * 0.0033 * proj.w;
+                proj.xy += ripple * 0.0042 * proj.w;
+                // Волны: ходячая рябь + у реки течение полосами вдоль русла.
+                float waveN = sin(wp.x * 2.1 - uTime * 2.6 + sin(wp.z * 1.7 + uTime * 1.3) * 1.2) * 0.6
+                            + sin(wp.z * 2.6 + wp.x * 0.8 - uTime * 2.0) * 0.4;
+                if (uEdgeFade > 1.5) waveN += 0.55 * sin(vUv.y * 22.0 - uTime * 3.2 + sin(vUv.x * 6.2831) * 1.5);
+                proj.xy += vec2(sin(wp.z * 2.3 + uTime * 2.2), sin(wp.x * 2.0 - uTime * 2.6)) * 0.0045 * proj.w * (0.6 + 0.4 * waveN);
+                // Танки в воде: расходящиеся кольца от корпуса + пена у бортов.
+                float foam = 0.0;
+                for (int i = 0; i < 6; i++) {
+                    vec4 tk = uTanks[i];
+                    float td = length(wp.xz - tk.xy);
+                    float tw = sin(td * 7.0 - uTime * 5.0) * exp(-td * 0.32) * tk.z;
+                    proj.xy += vec2(tw * 0.012) * proj.w;
+                    foam += smoothstep(3.4, 1.7, td) * tk.z * (0.45 + 0.35 * sin(td * 9.0 - uTime * 6.0));
+                }
+                foam = clamp(foam, 0.0, 0.65);
                 vec2 rawUv = (proj.w > 0.0) ? proj.xy / max(proj.w, 0.0001) : vec2(-1.0);
                 vec2 ruv = clamp(rawUv, 0.002, 0.998);
                 vec3 refl = texture2D(tReflect, ruv).rgb;
@@ -283,11 +300,13 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 vec3 Rr = normalize(vec3(-V.x, abs(V.y), -V.z));
                 vec3 skyFallback = mix(vec3(0.47, 0.53, 0.58), vec3(0.23, 0.29, 0.35), pow(clamp(Rr.y, 0.0, 1.0), 0.55));
                 refl = mix(skyFallback, refl, edgeF);
+                refl *= 0.82 + 0.36 * pow(0.5 + 0.5 * waveN, 2.0); // блики на гребнях волн
                 float fres = pow(1.0 - max(V.y, 0.0), 3.0);
                 float reflective = clamp(uBaseRefl + (0.95 - uBaseRefl) * fres, 0.0, 0.95);
                 vec3 deep = vec3(0.038, 0.034, 0.026);
                 float patchN = sin(wp.x * 0.55 + sin(wp.z * 0.40) * 1.7) * sin(wp.z * 0.50 + sin(wp.x * 0.35) * 1.3);
                 deep *= 0.86 + 0.20 * patchN; // пятна светлее/темнее: поверхность не монотонная (имя не patch: это ключевое слово GLSL ES 3.0)
+                deep *= 0.90 + 0.16 * waveN; // полосы волн видны и там, где отражение слабое
                 float alpha = 0.82;
                 if (uEdgeFade > 0.5 && uEdgeFade < 1.5) {
                     float d = length(vUv - 0.5) * 2.0;
@@ -301,6 +320,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 }
                 alpha *= mix(0.72, 1.0, reflective); // сверху вниз лужа прозрачнее: виден мокрый грунт, а не бумага
                 vec3 col = mix(deep, refl * 0.95, reflective);
+                col = mix(col, vec3(0.72, 0.78, 0.78), foam); // пена у корпуса танка
                 float dist = length(cameraPosition - wp);
                 float fogF = 1.0 - exp(-0.0042 * 0.0042 * dist * dist);
                 col = mix(col, uFogColor, clamp(fogF, 0.0, 1.0));
@@ -407,6 +427,30 @@ const riverMesh = (() => {
     return m;
 })();
 
+// Глубина/поверхность воды под точкой: река или лужа (для брызг, следа и колец от танков).
+function waterInfoAt(x, z) {
+    const rw = riverWaterY(x, z);
+    const rd = rw - getGroundY(x, z);
+    if (rd > 0.05) return { depth: rd, y: rw };
+    for (const pd of puddleData) {
+        const ex = (x - pd.x) / (pd.r * pd.sx), ez = (z - pd.z) / (pd.r * pd.syz);
+        if (ex * ex + ez * ez < 1) return { depth: 0.18, y: pd.y };
+    }
+    return { depth: 0, y: 0 };
+}
+function updateTankWaterUniforms() {
+    if (typeof allTanks === 'undefined' || !waterShared.uTanks) return;
+    const arr = waterShared.uTanks.value;
+    for (let i = 0; i < arr.length; i++) {
+        const t = allTanks[i];
+        if (t && t.alive && t.pos) {
+            const wi = waterInfoAt(t.pos.x, t.pos.z);
+            const sp = t.vel ? t.vel.length() : 0;
+            arr[i].set(t.pos.x, t.pos.z, wi.depth > 0.05 ? Math.max(0.14, Math.min(1, sp / 7)) : 0, 0);
+        } else arr[i].set(0, 0, 0, 0);
+    }
+}
+
 function updateWaterReflection() {
     const lvl = (typeof FX !== 'undefined' && FX) ? FX.level : null;
     const interval = isCoarseWeather ? 4 : (lvl === 'performance' ? 3 : 2);
@@ -419,6 +463,7 @@ function updateWaterReflection() {
         waterShared.uPlaneY.value = reflPlaneY;
         reflClipPlane.constant = -reflPlaneY;
     }
+    updateTankWaterUniforms();
     camera.getWorldDirection(_reflDir);
     reflCamera.fov = camera.fov;
     reflCamera.aspect = camera.aspect;
@@ -435,6 +480,7 @@ function updateWaterReflection() {
     mists.forEach(sp => hidden.push(sp));
     splashes.forEach(s => hidden.push(s.mesh));
     if (typeof puddleSplashes !== 'undefined') puddleSplashes.forEach(s => hidden.push(s.mesh));
+    if (typeof wakes !== 'undefined') wakes.forEach(w => hidden.push(w.mesh));
     const prevVis = hidden.map(o => o.visible);
     hidden.forEach(o => o.visible = false);
     const prevTone = renderer.toneMapping;
