@@ -248,6 +248,13 @@ function makeWaterMaterial(baseRefl, edgeFade) {
             void main() {
                 vUv = uv;
                 vec4 wp = modelMatrix * vec4(position, 1.0);
+                // ПРИЧИНА ПОЛОС (найдена): vProj для отражения считался от СМЕЩЁННОЙ точки —
+                // высота волны уезжала в проекцию, и отражение сэмплировалось бандами по контурам высоты.
+                // Проекцию и мировую позицию считаем от НЕсмещённой поверхности, смещаем только финальный gl_Position.
+                vec4 rp = wp;
+                rp.y = 2.0 * uPlaneY - wp.y;
+                vProj = uTexMatrix * rp;
+                vWorldPos = wp.xyz;
                 float env = smoothstep(0.0, 0.20, uv.x) * (1.0 - smoothstep(0.80, 1.0, uv.x));
                 wp.y += swellH(wp.xz, uTime) * env; // шаг 1: ambient-зыбь
                 if (uEdgeFade > 1.5) { // шаг 2: поверхность реально поднимается/проваливается у танков
@@ -265,10 +272,6 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                         wp.y += (ringH * 0.03 + bow * 0.07 - stern * 0.05) * env;
                     }
                 }
-                vWorldPos = wp.xyz;
-                vec4 rp = wp;
-                rp.y = 2.0 * uPlaneY - wp.y; // отражённая точка: направление из зеркальной камеры = настоящее отражённое направление (небо не «уезжает» под углом)
-                vProj = uTexMatrix * rp;
                 gl_Position = projectionMatrix * viewMatrix * wp;
             }
         `,
