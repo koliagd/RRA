@@ -226,7 +226,7 @@ let reflFrame = 0;
 const _reflDir = new THREE.Vector3(), _reflTarget = new THREE.Vector3(), _reflUp = new THREE.Vector3();
 
 const WAVE_GLSL = `
-            float whash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+            float whash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p + 33.33); return fract((p.x + p.y) * p.x); } // без sin: нет полосатых артефактов на больших координатах
             float wnoise(vec2 p) {
                 vec2 i = floor(p), f = fract(p);
                 f = f * f * (3.0 - 2.0 * f);
@@ -245,7 +245,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
         uniforms: {
             tReflect: waterShared.tReflect, uTexMatrix: waterShared.uTexMatrix, uTime: waterShared.uTime, uPlaneY: waterShared.uPlaneY, uTanks: waterShared.uTanks,
             uBaseRefl: { value: baseRefl }, uEdgeFade: { value: edgeFade },
-            uWaveAmp: { value: edgeFade > 1.5 ? 0.085 : 0.04 }, uDrift: { value: edgeFade > 1.5 ? new THREE.Vector2(-0.45, 0.05) : new THREE.Vector2(0.16, 0.10) },
+            uWaveAmp: { value: edgeFade > 1.5 ? 0.085 : 0.028 }, uDrift: { value: edgeFade > 1.5 ? new THREE.Vector2(-0.45, 0.05) : new THREE.Vector2(0.16, 0.10) },
             uFogColor: { value: new THREE.Color(0x9db2c2) }
         },
         vertexShader: `
@@ -434,15 +434,23 @@ for (let i = 0; i < 44; i++) {
             }
         }
     }
-    const pg = new THREE.PlaneGeometry(rad * 2.3, rad * 2.3, 20, 20);
+    const pg = new THREE.PlaneGeometry(rad * 2.1, rad * 2.1, 20, 20);
     pg.rotateX(-Math.PI / 2);
+    { // вершины ложатся на рельеф (+0.07), иначе плоская плоскость режется буграми полосами
+        const rotY = Math.random() * Math.PI, cosR = Math.cos(rotY), sinR = Math.sin(rotY);
+        const pa = pg.attributes.position;
+        for (let vi = 0; vi < pa.count; vi++) {
+            const lx = pa.getX(vi), lz = pa.getZ(vi) * sy;
+            const wx = x + lx * cosR + lz * sinR;
+            const wz = z - lx * sinR + lz * cosR;
+            pa.setXYZ(vi, wx, getGroundY(wx, wz) + 0.07, wz);
+        }
+        pa.needsUpdate = true;
+    }
     const p = new THREE.Mesh(pg, mPuddle);
-    p.rotation.y = Math.random() * Math.PI;
-    p.scale.set(1, 1, sy);
-    p.position.set(x, y + 0.045, z);
     p.renderOrder = 2;
     puddleGroup.add(p);
-    puddleData.push({ x, z, y: y + 0.045, r: rad, sx: 1, syz: sy });
+    puddleData.push({ x, z, y: y + 0.07, r: rad, sx: 1, syz: sy });
 }
 
 // Кольца дождя в КАЖДОЙ луже: по 2 кольца на лужицу, расходятся по кругу фазы.
