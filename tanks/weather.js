@@ -36,7 +36,7 @@ rainGeo.setAttribute('aColor', rainColAttr);
 rainGeo.setAttribute('uv', new THREE.BufferAttribute(rainUvs, 2));
 const rainMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { uColor: { value: new THREE.Color(0xcfe0ee) } },
+    uniforms: { uColor: { value: new THREE.Color(0xa9c0d2) } },
     vertexShader: `
         attribute vec4 aColor;
         varying vec2 vUv; varying vec4 vColor;
@@ -97,12 +97,12 @@ function updateRain(dt, focus) {
         let sx = vy * toCamZ - vz * toCamY, sy = vz * toCamX - vx * toCamZ, sz = vx * toCamY - vy * toCamX;
         const sl = Math.sqrt(sx * sx + sy * sy + sz * sz);
         if (sl > 1e-5) { sx /= sl; sy /= sl; sz /= sl; } else { sx = 1; sy = 0; sz = 0; }
-        const len = Math.min(1.6, Math.max(0.75, 0.5 + d.speed * 0.028 + dist * 0.010)); // выдержка: полоса растёт со скоростью и дистанцией
-        const wid = Math.min(0.030, Math.max(0.010, dist * 0.0028)) * (0.65 + d.shade * 0.35);
+        const len = Math.min(1.25, Math.max(0.55, 0.35 + d.speed * 0.020 + dist * 0.006)); // выдержка: полоса растёт со скоростью и дистанцией
+        const wid = Math.min(0.020, Math.max(0.006, dist * 0.0018)) * (0.65 + d.shade * 0.35);
         const tx = d.x - vx * len, ty = d.y - vy * len, tz = d.z - vz * len; // хвост полосы
         // глубина: вплотную к камере капли растворяются, дальние тонут в дымке
         const env = smoothstepJs(2.2, 5.5, dist) * (1 - 0.75 * smoothstepJs(28, 68, dist));
-        const alpha = (0.06 + 0.11 * d.shade) * env * (0.85 + 0.15 * Math.sin(rainTime * 3 + d.wob));
+        const alpha = (0.035 + 0.075 * d.shade) * env * (0.85 + 0.15 * Math.sin(rainTime * 3 + d.wob));
         const o = i * 18, co = i * 24, hw = wid / 2;
         // A хвост-слева, B хвост-справа, C голова-справа, D голова-слева; треугольники ABC, ACD
         rainPositions[o] = tx - sx * hw; rainPositions[o + 1] = ty - sy * hw; rainPositions[o + 2] = tz - sz * hw;
@@ -177,7 +177,7 @@ function updateSplashes(dt) {
         const k = s.life / s.maxLife;
         const sc = s.size * (0.5 + k * 1.7);
         s.mesh.scale.set(sc, 1, sc * (0.75 + (s.size - 0.1) * 0.4));
-        s.mesh.material.opacity = 0.55 * Math.pow(1 - k, 1.4);
+        s.mesh.material.opacity = 0.38 * Math.pow(1 - k, 1.4);
     }
 }
 
@@ -237,33 +237,34 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                     sin(wp.z * 1.50 - uTime * 1.05) + sin(wp.z * 0.55 + wp.x * 0.60 - uTime * 0.80));
                 vec2 cell = fract(wp.xz * 1.4 + vec2(uTime * 0.13, uTime * 0.09)) - 0.5;
                 float ring = sin(length(cell) * 28.0 - uTime * 7.0) * 0.5 + 0.5;
-                ripple += vec2(ring - 0.5) * 0.45;
+                ripple += vec2(ring - 0.5) * 0.70;
                 vec2 ripple2 = vec2(
                     sin(dot(wp.xz, vec2(2.3, 1.1)) + uTime * 1.7) + sin(dot(wp.xz, vec2(-0.8, 2.9)) - uTime * 1.3),
                     sin(dot(wp.xz, vec2(1.2, -2.6)) - uTime * 1.5) + sin(dot(wp.xz, vec2(3.1, 0.7)) + uTime * 1.1));
                 ripple += ripple2 * 0.40;
                 vec4 proj = vProj;
-                proj.xy += ripple * 0.0026 * proj.w;
+                proj.xy += ripple * 0.0033 * proj.w;
                 vec2 ruv = clamp(proj.xy / max(proj.w, 0.0001), 0.002, 0.998);
                 vec3 refl = texture2D(tReflect, ruv).rgb;
                 float rl = dot(refl, vec3(0.299, 0.587, 0.114));
-                refl = mix(vec3(rl), refl, 0.72) * vec3(1.03, 0.99, 0.92); // меньше синевы неба, теплее
+                refl = mix(vec3(rl), refl, 0.55) * vec3(1.05, 0.98, 0.88); // небо в отражении серо-тёплое, не синее
                 vec3 V = normalize(cameraPosition - wp);
                 float fres = pow(1.0 - max(V.y, 0.0), 3.0);
                 float reflective = clamp(uBaseRefl + (0.95 - uBaseRefl) * fres, 0.0, 0.95);
-                vec3 deep = vec3(0.052, 0.044, 0.033);
+                vec3 deep = vec3(0.038, 0.034, 0.026);
                 float patchN = sin(wp.x * 0.55 + sin(wp.z * 0.40) * 1.7) * sin(wp.z * 0.50 + sin(wp.x * 0.35) * 1.3);
                 deep *= 0.86 + 0.20 * patchN; // пятна светлее/темнее: поверхность не монотонная (имя не patch: это ключевое слово GLSL ES 3.0)
                 float alpha = 0.82;
                 if (uEdgeFade > 0.5) {
                     float d = length(vUv - 0.5) * 2.0;
-                    float ef = smoothstep(1.08, 0.78, d); // край неровной геометрии лужи
+                    float ef = smoothstep(1.05, 0.62, d); // широкий мягкий край неровной геометрии лужи
                     alpha *= ef;
                     deep *= mix(0.55, 1.0, ef); // тёмная мокрая кромка
                 }
+                alpha *= mix(0.72, 1.0, reflective); // сверху вниз лужа прозрачнее: виден мокрый грунт, а не бумага
                 vec3 col = mix(deep, refl * 0.85, reflective);
                 float dist = length(cameraPosition - wp);
-                float fogF = 1.0 - exp(-0.0052 * 0.0052 * dist * dist);
+                float fogF = 1.0 - exp(-0.0042 * 0.0042 * dist * dist);
                 col = mix(col, uFogColor, clamp(fogF, 0.0, 1.0));
                 gl_FragColor = vec4(col, alpha);
                 #include <tonemapping_fragment>
@@ -279,7 +280,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
 // Лужи: плоские места без склона и выше пруда, тот же материал с мягкой кромкой.
 const puddleGroup = new THREE.Group();
 scene.add(puddleGroup);
-const mPuddle = makeWaterMaterial(0.42, 1);
+const mPuddle = makeWaterMaterial(0.34, 1);
 for (let i = 0; i < 26; i++) {
     let x = 0, z = 0, y = 0, rad = 2, sy = 0.8, ok = false;
     for (let tr = 0; tr < 8 && !ok; tr++) {
