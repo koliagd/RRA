@@ -252,6 +252,21 @@ function updateTracks(dt) {
             t._trackAcc = (t._trackAcc || 0) + t.pos.distanceTo(t._trackPrev);
             t._trackPrev.copy(t.pos);
             if (t._trackAcc > .85 && t.vel && t.vel.length() > .8) { t._trackAcc = 0; stampTracks(t); }
+            const spd = t.vel ? t.vel.length() : 0;
+            if (spd > 2) { // пыль из-под гусениц: гуще и крупнее с ростом скорости, позади корпуса
+                t._dustAcc = (t._dustAcc || 0) + dt * spd * .55;
+                const sn = Math.min(1, spd / 11);
+                const f2 = new THREE.Vector3(Math.sin(t.yaw), 0, Math.cos(t.yaw));
+                const r2 = new THREE.Vector3(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
+                const off2 = t.hitHalf ? Math.max(.6, t.hitHalf.x - .35) : .95;
+                while (t._dustAcc >= 1) {
+                    t._dustAcc -= 1;
+                    const side = Math.random() < .5 ? -1 : 1;
+                    const p = t.pos.clone().addScaledVector(f2, -1.6).addScaledVector(r2, side * off2);
+                    p.y = getGroundY(p.x, p.z) + .35;
+                    spawnFxSprite(p, { color: 0xa8946f, size: .7 + Math.random() * .6 + sn * .5, life: .6 + Math.random() * .5, opacity: .16 + sn * .2, additive: false, grow: 2.2, vel: f2.clone().multiplyScalar(-.8 - Math.random()).add(new THREE.Vector3((Math.random() - 0.5) * 1.2, .7 + Math.random() * .9, (Math.random() - 0.5) * 1.2)) });
+                }
+            }
         }
     }
     for (let i = trackPatches.length - 1; i >= 0; i--) {
