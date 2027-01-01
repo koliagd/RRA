@@ -52,6 +52,39 @@ function vegRnd() {
     scene.add(grass);
 }
 
+// --- Камыш по берегам речки: instanced конусы, в русле танк за ними прячется от глаз ---
+{
+    const reedGeo = new THREE.ConeGeometry(0.07, 1.15, 5);
+    reedGeo.translate(0, 0.5, 0);
+    const reedMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1.0, envMapIntensity: 0.3 });
+    applyAerialPerspective(reedMat);
+    const COUNT = 520;
+    const reeds = new THREE.InstancedMesh(reedGeo, reedMat, COUNT);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), pv = new THREE.Vector3(), col = new THREE.Color();
+    for (let i = 0; i < COUNT; i++) {
+        const x = -88 + vegRnd() * 176;
+        const side = vegRnd() < 0.5 ? -1 : 1;
+        const off = 4.2 + vegRnd() * 2.8; // у кромки воды
+        const cz = riverCenterZ(x);
+        const dz = (riverCenterZ(x + 1) - riverCenterZ(x - 1)) / 2;
+        const tl = Math.hypot(1, dz), nx = -dz / tl, nz = 1 / tl;
+        const px = x + nx * side * off, pz = cz + nz * side * off;
+        e.set((vegRnd() - 0.5) * 0.35, vegRnd() * Math.PI, (vegRnd() - 0.5) * 0.35);
+        q.setFromEuler(e);
+        const s = 0.7 + vegRnd() * 0.7;
+        sc.set(s, s * (0.9 + vegRnd() * 0.6), s);
+        pv.set(px, getGroundY(px, pz) - 0.06, pz);
+        m4.compose(pv, q, sc);
+        reeds.setMatrixAt(i, m4);
+        if (vegRnd() < 0.22) col.setHSL(0.09, 0.35, 0.20 + vegRnd() * 0.1); // сухой камыш
+        else col.setHSL(0.20 + vegRnd() * 0.07, 0.4 + vegRnd() * 0.2, 0.16 + vegRnd() * 0.14);
+        reeds.setColorAt(i, col);
+    }
+    reeds.receiveShadow = true;
+    if (reeds.instanceColor) reeds.instanceColor.needsUpdate = true;
+    scene.add(reeds);
+}
+
 // --- Деревья по краям поля: ствол + плоские (flat-shading) кроны ---
 {
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5d3f27, roughness: 0.95, bumpMap: woodMaps.bumpMap, bumpScale: 0.12, envMapIntensity: 0.5 });

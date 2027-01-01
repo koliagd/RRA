@@ -255,11 +255,15 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 float patchN = sin(wp.x * 0.55 + sin(wp.z * 0.40) * 1.7) * sin(wp.z * 0.50 + sin(wp.x * 0.35) * 1.3);
                 deep *= 0.86 + 0.20 * patchN; // пятна светлее/темнее: поверхность не монотонная (имя не patch: это ключевое слово GLSL ES 3.0)
                 float alpha = 0.82;
-                if (uEdgeFade > 0.5) {
+                if (uEdgeFade > 0.5 && uEdgeFade < 1.5) {
                     float d = length(vUv - 0.5) * 2.0;
                     float ef = smoothstep(1.05, 0.62, d); // широкий мягкий край неровной геометрии лужи
                     alpha *= ef;
                     deep *= mix(0.55, 1.0, ef); // тёмная мокрая кромка
+                } else if (uEdgeFade > 1.5) {
+                    float ef = smoothstep(0.0, 0.20, vUv.x) * smoothstep(1.0, 0.80, vUv.x); // лента реки: растворяется у берегов
+                    alpha *= ef;
+                    deep *= mix(0.6, 1.0, ef);
                 }
                 alpha *= mix(0.72, 1.0, reflective); // сверху вниз лужа прозрачнее: виден мокрый грунт, а не бумага
                 vec3 col = mix(deep, refl * 0.85, reflective);
@@ -281,15 +285,15 @@ function makeWaterMaterial(baseRefl, edgeFade) {
 const puddleGroup = new THREE.Group();
 scene.add(puddleGroup);
 const mPuddle = makeWaterMaterial(0.34, 1);
-for (let i = 0; i < 26; i++) {
+for (let i = 0; i < 44; i++) {
     let x = 0, z = 0, y = 0, rad = 2, sy = 0.8, ok = false;
     for (let tr = 0; tr < 8 && !ok; tr++) {
-        rad = 1.3 + Math.random() * 2.0;
+        rad = 1.6 + Math.random() * 2.8;
         sy = 0.6 + Math.random() * 0.5;
         x = (Math.random() - 0.5) * (ARENA - 14);
         z = (Math.random() - 0.5) * (ARENA - 14);
         y = getGroundY(x, z);
-        ok = y > WATER_Y + 0.06;
+        ok = y > WATER_Y + 0.06 && Math.abs(z - riverCenterZ(x)) > 10; // лужи — вне русла реки
         if (ok) {
             for (const p of [[x + rad, z], [x - rad, z], [x, z + rad * sy], [x, z - rad * sy]]) {
                 const hy = getGroundY(p[0], p[1]);
@@ -325,6 +329,34 @@ for (let i = 0; i < 26; i++) {
     puddleData.push({ x, z, y: y + 0.045, r: rad, sx: 1, syz: sy });
 }
 
+// Речка: лента воды по руслу. Уровень — дно осевой линии + 0.55 м, края уходят под берега.
+const riverMesh = (() => {
+    const SEG = 90, HW = 8.5;
+    const pos = [], uv = [], idx = [];
+    for (let i = 0; i <= SEG; i++) {
+        const x = -90 + 180 * i / SEG;
+        const cz = riverCenterZ(x);
+        const dz = (riverCenterZ(x + 1) - riverCenterZ(x - 1)) / 2;
+        const tl = Math.hypot(1, dz), tx = 1 / tl, tz = dz / tl;
+        const nx = -tz, nz = tx;
+        const wy = getGroundY(x, cz) + 0.55;
+        for (const s of [-1, 1]) {
+            pos.push(x + nx * s * HW, wy, cz + nz * s * HW);
+            uv.push(s < 0 ? 0 : 1, i / SEG * 24);
+        }
+        if (i < SEG) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    const m = new THREE.Mesh(g, makeWaterMaterial(0.38, 2));
+    m.renderOrder = 1;
+    m.frustumCulled = false;
+    scene.add(m);
+    return m;
+})();
+
 function updateWaterReflection() {
     const lvl = (typeof FX !== 'undefined' && FX) ? FX.level : null;
     const interval = isCoarseWeather ? 4 : (lvl === 'performance' ? 3 : 2);
@@ -342,7 +374,7 @@ function updateWaterReflection() {
     reflCamera.lookAt(_reflTarget);
     reflCamera.updateMatrixWorld();
     waterShared.uTexMatrix.value.copy(reflBias).multiply(reflCamera.projectionMatrix).multiply(reflCamera.matrixWorldInverse);
-    const hidden = [puddleGroup, rainMesh];
+    const hidden = [puddleGroup, rainMesh, riverMesh];
     mists.forEach(sp => hidden.push(sp));
     splashes.forEach(s => hidden.push(s.mesh));
     const prevVis = hidden.map(o => o.visible);
