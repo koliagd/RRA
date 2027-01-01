@@ -165,6 +165,29 @@ function updateShockwaves(dt) {
         s.mesh.material.opacity = s.baseOpacity * (1 - k) * (1 - k);
     }
 }
+function updateDamageSmoke(dt) { // дым и огонь у подбитых танков: чем ниже HP — тем чернее дым, ниже 18% — пламя
+    if (typeof allTanks === 'undefined') return;
+    for (const t of allTanks) {
+        if (!t.alive || !t.hp || !t.pos) continue;
+        const frac = t.hp / t.specs.hp;
+        if (frac > .5) continue;
+        const heavy = frac < .25, burning = frac < .18;
+        t._smokeAcc = (t._smokeAcc || 0) + dt * (heavy ? 7 : 2.5);
+        while (t._smokeAcc >= 1) {
+            t._smokeAcc -= 1;
+            const p = t.pos.clone(); p.y += 1.5 + Math.random() * .5;
+            p.x += (Math.random() - 0.5) * 1.4; p.z += (Math.random() - 0.5) * 1.8;
+            const col = new THREE.Color(0x9a938a).lerp(new THREE.Color(0x2e2a26), Math.min(1, (1 - frac) * 1.3));
+            spawnFxSprite(p, { color: col, size: heavy ? 1.3 + Math.random() : .9 + Math.random() * .5, life: heavy ? 1.2 + Math.random() * .6 : .8 + Math.random() * .4, opacity: heavy ? .5 : .34, additive: false, grow: 2.4, vel: new THREE.Vector3((Math.random() - 0.5) * .8, heavy ? 2.6 + Math.random() : 1.6 + Math.random() * .6, (Math.random() - 0.5) * .8) });
+            if (burning && Math.random() < .75) { // язычки пламени из моторного отсека
+                const fp = p.clone(); fp.y += .2;
+                spawnFxSprite(fp, { color: new THREE.Color(0xff8b3d).multiplyScalar(1.9), size: .8 + Math.random() * .5, life: .28 + Math.random() * .15, opacity: .95, vel: new THREE.Vector3(0, 2.2 + Math.random(), 0) });
+                if (Math.random() < .3) spawnFxSprite(fp, { color: new THREE.Color(0xffd27a).multiplyScalar(2.2), size: .5, life: .18, opacity: 1, vel: new THREE.Vector3(0, 3, 0) });
+            }
+        }
+        if (burning && Math.random() < dt * 2.2) pulseFlashLight(t.pos.clone().setY(t.pos.y + 1.8), .9, 0xff9040, .16); // мерцание света огня
+    }
+}
 function spawnExplosion(pos, power) {
     power = power || 1;
     const base = pos.clone(); base.y += 0.7;
@@ -204,4 +227,4 @@ function spawnImpactSparks(pos, dir) {
         spawnFxSprite(pos, { color: new THREE.Color(0xffd9a0).multiplyScalar(1.8), size: 0.32, life: 0.22, opacity: 0.9, vel: v });
     }
 }
-function updateFx(dt) { updateFxSprites(dt); updateFlashLights(dt); updateMuzzleCones(dt); updateShockwaves(dt); }
+function updateFx(dt) { updateFxSprites(dt); updateFlashLights(dt); updateMuzzleCones(dt); updateShockwaves(dt); updateDamageSmoke(dt); }
