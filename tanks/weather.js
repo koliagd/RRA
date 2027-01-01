@@ -259,7 +259,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
         uniforms: {
             tReflect: waterShared.tReflect, uTexMatrix: waterShared.uTexMatrix, uTime: waterShared.uTime, uPlaneY: waterShared.uPlaneY, uTanks: waterShared.uTanks,
             uBaseRefl: { value: baseRefl }, uEdgeFade: { value: edgeFade },
-            uWaveAmp: { value: edgeFade > 1.5 ? 0.26 : 0.05 }, uDrift: { value: edgeFade > 1.5 ? new THREE.Vector2(-0.85, 0.1) : new THREE.Vector2(0.3, 0.18) },
+            uWaveAmp: { value: edgeFade > 1.5 ? 0.18 : 0.05 }, uDrift: { value: edgeFade > 1.5 ? new THREE.Vector2(-0.85, 0.1) : new THREE.Vector2(0.3, 0.18) },
             uFogColor: { value: new THREE.Color(0x9db2c2) }
         },
         vertexShader: `
@@ -495,12 +495,12 @@ const riverMesh = (() => {
         const dz = (riverCenterZ(wx0 + 1) - riverCenterZ(wx0 - 1)) / 2;
         const tl = Math.hypot(1, dz), nx = -dz / tl, nz = 1 / tl;
         const wx = wx0 + nx * sx, wz = cz + nz * sx;
-        const wy = getGroundY(wx0, cz) + 0.55;
-        pa.setXYZ(vi, wx, Math.min(wy, getGroundY(wx, wz) + 0.5), wz);
+        const wy = getGroundY(wx0, cz) + 0.7; // плоский уровень по станции: лента НЕ повторяет микрорельеф дна (его бугры давали полосы)
+        pa.setXYZ(vi, wx, wy, wz);
         uvA.setXY(vi, uvA.getX(vi), uvA.getY(vi) * 24);
     }
     pa.needsUpdate = true; uvA.needsUpdate = true;
-    const m = new THREE.Mesh(g, makeWaterMaterial(0.40, 2));
+    const m = new THREE.Mesh(g, makeWaterMaterial(0.48, 2));
     m.renderOrder = 1;
     m.frustumCulled = false;
     scene.add(m);
