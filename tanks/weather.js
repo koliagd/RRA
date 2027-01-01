@@ -243,6 +243,15 @@ const WAVE_GLSL = `
                 for (int i = 0; i < 2; i++) { v += a * wnoise(p); p = p * 2.03 + vec2(17.3, 9.1); a *= 0.5; }
                 return v;
             }
+            float waterHeight(vec2 xz, float t) {
+                // Ходовые волны: направленные зыби разной длины (≥3.4 м — в разы больше шага вершин,
+                // алиасинга по рядам нет в принципе) + шумовая модуляция амплитуды против «синусоидности».
+                float h = sin(dot(xz, vec2(0.83, 0.31)) - t * 2.2) * 0.5
+                        + sin(dot(xz, vec2(-0.52, 1.13)) - t * 3.0 + 1.7) * 0.32
+                        + sin(dot(xz, vec2(1.71, -0.64)) - t * 4.0 + 4.1) * 0.18;
+                float n = wfbmLow(xz * 0.35 + uDrift * t);
+                return h * (0.55 + 0.7 * n) * uWaveAmp;
+            }
 `;
 function makeWaterMaterial(baseRefl, edgeFade) {
     return new THREE.ShaderMaterial({
@@ -250,7 +259,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
         uniforms: {
             tReflect: waterShared.tReflect, uTexMatrix: waterShared.uTexMatrix, uTime: waterShared.uTime, uPlaneY: waterShared.uPlaneY, uTanks: waterShared.uTanks,
             uBaseRefl: { value: baseRefl }, uEdgeFade: { value: edgeFade },
-            uWaveAmp: { value: edgeFade > 1.5 ? 0.26 : 0.05 }, uDrift: { value: edgeFade > 1.5 ? new THREE.Vector2(-0.45, 0.05) : new THREE.Vector2(0.16, 0.10) },
+            uWaveAmp: { value: edgeFade > 1.5 ? 0.26 : 0.05 }, uDrift: { value: edgeFade > 1.5 ? new THREE.Vector2(-0.85, 0.1) : new THREE.Vector2(0.3, 0.18) },
             uFogColor: { value: new THREE.Color(0x9db2c2) }
         },
         vertexShader: `
@@ -262,15 +271,6 @@ function makeWaterMaterial(baseRefl, edgeFade) {
             varying vec4 vProj;
             varying vec2 vUv;
             ${WAVE_GLSL}
-            float waterHeight(vec2 xz, float t) {
-                // Ходовые волны: направленные зыби разной длины (≥3.4 м — в разы больше шага вершин,
-                // алиасинга по рядам нет в принципе) + шумовая модуляция амплитуды против «синусоидности».
-                float h = sin(dot(xz, vec2(0.83, 0.31)) - t * 1.4) * 0.5
-                        + sin(dot(xz, vec2(-0.52, 1.13)) - t * 1.9 + 1.7) * 0.32
-                        + sin(dot(xz, vec2(1.71, -0.64)) - t * 2.6 + 4.1) * 0.18;
-                float n = wfbmLow(xz * 0.35 + uDrift * t);
-                return h * (0.55 + 0.7 * n) * uWaveAmp;
-            }
             void main() {
                 vUv = uv;
                 vec4 wp = modelMatrix * vec4(position, 1.0);
@@ -290,7 +290,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                     vec2 fwd = vec2(sin(tk.w), cos(tk.w));
                     vec2 rgt = vec2(fwd.y, -fwd.x);
                     float lx = dot(dv, fwd), lz = dot(dv, rgt);
-                    float ringH = sin(td * 6.5 - uTime * 4.6) * exp(-td * 0.3) * tk.z;
+                    float ringH = sin(td * 6.5 - uTime * 7.0) * exp(-td * 0.3) * tk.z;
                     float bow = exp(-((lx - 2.6) * (lx - 2.6) + lz * lz) * 0.35) * tk.z;
                     float stern = exp(-((lx + 2.4) * (lx + 2.4) + lz * lz) * 0.3) * tk.z;
                     h += (ringH * 0.045 + bow * 0.11 - stern * 0.08) * env;
@@ -305,7 +305,8 @@ function makeWaterMaterial(baseRefl, edgeFade) {
         `,
         fragmentShader: `
             uniform sampler2D tReflect;
-            uniform float uTime, uBaseRefl, uEdgeFade;
+            uniform float uTime, uBaseRefl, uEdgeFade, uWaveAmp;
+            uniform vec2 uDrift;
             uniform vec4 uTanks[6];
             uniform vec3 uFogColor;
             varying vec3 vWorldPos;
@@ -317,8 +318,8 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 // --- Волны: шумовая модель (fbm + доменный варп + градиент-база нормали).
                 // Никаких чистых синусоид: нет периода — глаз не находит «рисунок». ---
                 vec2 fp = wp.xz * 0.5;
-                vec2 drift = (uEdgeFade > 1.5) ? vec2(-uTime * 0.45, uTime * 0.05)  // река: поле плывёт вниз по течению (+x)
-                                              : vec2(uTime * 0.16, uTime * 0.10);   // лужи: медленный ветровой дрейф
+                vec2 drift = (uEdgeFade > 1.5) ? vec2(-uTime * 0.9, uTime * 0.1)  // река: поле плывёт вниз по течению (+x)
+                                              : vec2(uTime * 0.3, uTime * 0.18);   // лужи: медленный ветровой дрейф
                 vec2 warp = vec2(wfbm(fp * 1.35 + 7.7), wfbm(fp * 1.35 - 3.1)) * 1.7;
                 vec2 baseP = fp + drift + warp;
                 float n0 = wfbm(baseP);
@@ -331,15 +332,17 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 float camD = length(cameraPosition - wp);
                 float aliasFade = exp(-camD * 0.05);
                 vec2 fp2 = wp.xz * 1.8;
-                vec2 drift2 = (uEdgeFade > 1.5) ? vec2(-uTime * 0.85, uTime * 0.22) : vec2(uTime * 0.5, uTime * 0.34);
+                vec2 drift2 = (uEdgeFade > 1.5) ? vec2(-uTime * 1.4, uTime * 0.35) : vec2(uTime * 0.8, uTime * 0.55);
                 vec2 baseP2 = fp2 + drift2 + warp * 0.8;
                 float c0 = wfbm(baseP2);
                 float e2 = 0.35;
                 grad += vec2(wfbm(baseP2 + vec2(e2, 0.0)) - c0, wfbm(baseP2 + vec2(0.0, e2)) - c0) / e2 * 0.55 * aliasFade;
                 waveN = clamp(waveN + (c0 - 0.5) * 1.1 * aliasFade, -1.3, 1.3);
+                float swellN = clamp(waterHeight(wp.xz, uTime) / max(uWaveAmp, 0.001), -1.4, 1.4);
+                waveN = clamp(swellN * 0.85 + waveN * 0.35, -1.4, 1.4); // затенение по гребням ТОЙ Ж волны, что и геометрия — без интерференции полос
                 // Дождевая рябь: кольца ячеек, разбитые шумом по фазе и амплитуде (не ровная сетка)
-                vec2 cell = fract(wp.xz * 1.35 + vec2(uTime * 0.11, uTime * 0.08)) - 0.5;
-                float ring = sin(length(cell) * 26.0 - uTime * 6.5 + n0 * 7.0) * 0.5 + 0.5;
+                vec2 cell = fract(wp.xz * 1.35 + vec2(uTime * 0.18, uTime * 0.13)) - 0.5;
+                float ring = sin(length(cell) * 26.0 - uTime * 9.0 + n0 * 7.0) * 0.5 + 0.5;
                 float ringAmp = 0.35 + 0.65 * wnoise(wp.xz * 0.7 + vec2(uTime * 0.05, -uTime * 0.04));
                 vec4 proj = vProj;
                 proj.xy += clamp(grad * 0.017 + vec2(ring - 0.5) * 0.006 * ringAmp, vec2(-0.03), vec2(0.03)) * proj.w; // сдвиг ограничен в UV: на дальней воде сэмплы не прыгают по текстуре (полосы)
@@ -357,12 +360,12 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                     float lx = dot(dv, fwd); // вдоль корпуса: + нос
                     float lz = dot(dv, rgt); // поперёк
                     // Кольца давления от корпуса (источник движется — за кормой тянутся)
-                    float tw = sin(td * 6.5 - uTime * 4.6 + (angN - 0.5) * 5.0) * exp(-td * 0.3) * tk.z * (0.3 + 0.7 * angN);
+                    float tw = sin(td * 6.5 - uTime * 7.0 + (angN - 0.5) * 5.0) * exp(-td * 0.3) * tk.z * (0.3 + 0.7 * angN);
                     proj.xy += vec2(tw * 0.011) * proj.w;
                     // V-волна за кормой: рукава под углом расходятся назад, волны бегут по ним от танка
                     float wakeArm = abs(lz) - max(-lx, 0.0) * 0.36;
                     float behindF = (1.0 - smoothstep(-0.8, 0.8, lx)) * exp(-max(-lx - 1.0, 0.0) * 0.16);
-                    float armWave = sin(wakeArm * 6.0 - uTime * 4.2 + (angN - 0.5) * 3.0) * 0.5 + 0.5;
+                    float armWave = sin(wakeArm * 6.0 - uTime * 6.5 + (angN - 0.5) * 3.0) * 0.5 + 0.5;
                     float wakeBand = behindF * (1.0 - smoothstep(0.2, 1.6, abs(wakeArm))) * tk.z;
                     proj.xy += vec2(armWave - 0.5) * wakeBand * 0.016 * proj.w;
                     foam += wakeBand * armWave * (0.2 + 0.3 * angN);
@@ -371,7 +374,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                     foam += bowF * tk.z * (0.3 + 0.4 * angN) * (0.7 + 0.3 * sin(uTime * 7.0 + td * 3.0));
                     proj.xy += vec2(bowF * tk.z * 0.007) * proj.w;
                     // Лёгкая пена у бортов
-                    foam += smoothstep(3.4, 1.7, td) * tk.z * (0.25 + 0.55 * angN) * (0.65 + 0.35 * sin(td * 8.0 - uTime * 5.5 + (angN - 0.5) * 4.0)) * 0.6;
+                    foam += smoothstep(3.4, 1.7, td) * tk.z * (0.25 + 0.55 * angN) * (0.65 + 0.35 * sin(td * 8.0 - uTime * 8.0 + (angN - 0.5) * 4.0)) * 0.6;
                 }
                 foam = clamp(foam * 0.5, 0.0, 0.38); // пена у бортов лёгкая, без светящегося гало
                 vec2 rawUv = (proj.w > 0.0) ? proj.xy / max(proj.w, 0.0001) : vec2(-1.0);
