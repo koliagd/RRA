@@ -29,15 +29,15 @@ renderer.toneMappingExposure = 1.05;
 container.appendChild(renderer.domElement);
 
 // --- ФИЗИЧЕСКОЕ АТМОСФЕРНОЕ РАССЕЯНИЕ (RAYLEIGH + MIE SCATTERING SHADER) ---
-const sunDir = new THREE.Vector3(58, 44, 42).normalize();
+const sunDir = new THREE.Vector3(72, 13, 40).normalize(); // вечер: солнце низко к горизонту
 const skyUniforms = {
     uSunDir: { value: sunDir.clone() },
-    uRayleighCoeff: { value: new THREE.Vector3(0.10, 0.21, 0.42) }, // пасмурное серо-синее небо, не лето
-    uMieCoeff: { value: 0.055 }, // больше аэрозольной дымки вокруг солнца (дождливая погода)
-    uMieG: { value: 0.78 },
-    uSunIntensity: { value: 13.0 },
-    uHorizonColor: { value: new THREE.Color(0x9db2c2) },
-    uGroundColor: { value: new THREE.Color(0x55634a) } // мокрая земля
+    uRayleighCoeff: { value: new THREE.Vector3(0.17, 0.14, 0.27) }, // вечер: сумеречное небо, тёплый горизонт
+    uMieCoeff: { value: 0.09 }, // вечерняя дымка: широкое тёплое гало низкого солнца
+    uMieG: { value: 0.85 },
+    uSunIntensity: { value: 16.0 },
+    uHorizonColor: { value: new THREE.Color(0x9a7f66) },
+    uGroundColor: { value: new THREE.Color(0x3f4438) } // мокрая земля в сумерках
 };
 
 const skyMat = new THREE.ShaderMaterial({
@@ -125,13 +125,13 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromEquirectangular(envTex).texture;
 envTex.dispose();
 
-scene.fog = new THREE.FogExp2(0x9db2c2, 0.0042); // дождевая дымка (чуть реже, чтобы картинка не вымывалась)
+scene.fog = new THREE.FogExp2(0x8a7a66, 0.0042); // вечерняя тёплая дымка
 
 // --- ИНЪЕКЦИЯ АТМОСФЕРНОГО РАССЕЯНИЯ ВДАЛИ (AERIAL PERSPECTIVE) ---
 function applyAerialPerspective(mat) {
     mat.onBeforeCompile = shader => {
         shader.uniforms.uSunDir = skyUniforms.uSunDir;
-        shader.uniforms.uAerialFogColor = { value: new THREE.Color(0x9db2c2) };
+        shader.uniforms.uAerialFogColor = { value: new THREE.Color(0x8a7a66) };
         shader.uniforms.uAerialDensity = { value: 0.0042 };
         shader.vertexShader = shader.vertexShader
             .replace('#include <common>', '#include <common>\nvarying vec3 vAerialWorldPos;')
@@ -150,13 +150,13 @@ function applyAerialPerspective(mat) {
     };
 }
 
-const hemiLight = new THREE.HemisphereLight(0xbcccdc, 0x55634a, 0.9); // холодный рассеянный свет под облаками
+const hemiLight = new THREE.HemisphereLight(0x8a93b8, 0x4a4238, 0.55); // вечер: сумеречное небо, тёплая земля
 scene.add(hemiLight);
 
 const ambLight = new THREE.AmbientLight(0xc8d8e4, 0.28);
 scene.add(ambLight);
 
-const dirLight = new THREE.DirectionalLight(0xfff1d8, 1.1); // солнце пробивается сквозь тучи слабее, тени мягче
+const dirLight = new THREE.DirectionalLight(0xffb36b, 1.15); // низкое закатное солнце: тёплый свет, длинные тени
 dirLight.position.copy(sunDir).multiplyScalar(115);
 dirLight.castShadow = true;
 dirLight.shadow.mapSize.set(2048, 2048);
