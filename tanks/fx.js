@@ -140,11 +140,38 @@ function spawnMuzzleFlash(pos, dir) {
     pulseFlashLight(pos, 3.0, 0xffa040, 0.12);
     shakeForWorldPos(pos, 0.14);
 }
+const shockwaves = [];
+const shockGeo = new THREE.RingGeometry(0.82, 1, 48); shockGeo.rotateX(-Math.PI / 2);
+const dirtMat = new THREE.MeshStandardMaterial({ color: 0x5d4a33, roughness: 1 });
+function spawnShockwave(pos, power) { // ударная волна по земле: световое кольцо + пылевое следом
+    const gy = Math.max(0.15, Math.min(pos.y * 0.5, 0.9));
+    const mk = (color, opacity, additive, speed, maxR) => {
+        const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: false, side: THREE.DoubleSide });
+        const m = new THREE.Mesh(shockGeo, mat);
+        m.position.set(pos.x, gy, pos.z); m.renderOrder = 4; m.scale.set(0.5, 1, 0.5);
+        scene.add(m);
+        shockwaves.push({ mesh: m, life: 0, maxLife: .5, speed: speed * power, maxR: maxR * power, baseOpacity: opacity });
+    };
+    mk(0xffc98a, .5, true, 17, 9);
+    mk(0xb8a888, .32, false, 12, 6.5);
+}
+function updateShockwaves(dt) {
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+        const s = shockwaves[i]; s.life += dt;
+        const k = s.life / s.maxLife;
+        if (k >= 1) { scene.remove(s.mesh); s.mesh.material.dispose(); shockwaves.splice(i, 1); continue; }
+        const r = Math.min(s.maxR, 0.5 + s.life * s.speed);
+        s.mesh.scale.set(r, 1, r);
+        s.mesh.material.opacity = s.baseOpacity * (1 - k) * (1 - k);
+    }
+}
 function spawnExplosion(pos, power) {
     power = power || 1;
     const base = pos.clone(); base.y += 0.7;
+    spawnShockwave(pos, power);
     spawnFxSprite(base, { color: new THREE.Color(0xff9f43).multiplyScalar(2.2), size: 3.2 * power, life: 0.16, opacity: 0.95 });
     spawnFxSprite(base, { color: new THREE.Color(0xffe9b0).multiplyScalar(2.6), size: 1.6 * power, life: 0.1, opacity: 1 });
+    spawnFxSprite(base, { color: new THREE.Color(0xff7b33).multiplyScalar(1.8), size: 4.6 * power, life: 0.22, opacity: 0.55 });
     for (let i = 0; i < 3; i++) {
         const sp = base.clone();
         sp.x += (Math.random() - 0.5) * 1.2; sp.z += (Math.random() - 0.5) * 1.2;
@@ -152,7 +179,17 @@ function spawnExplosion(pos, power) {
     }
     spawnParticles(base, 0xffd27a, Math.round(10 * power), 9); // раскалённые осколки
     spawnParticles(base, 0x6e6152, Math.round(6 * power), 6); // комья земли
+    for (let i = 0; i < Math.round(12 * power); i++) { // фонтан грязи: крупные комья строго вверх
+        const mesh = new THREE.Mesh(partGeo, dirtMat);
+        mesh.position.copy(base); mesh.scale.setScalar(1.2 + Math.random());
+        scene.add(mesh);
+        particles.push({ mesh, vel: new THREE.Vector3((Math.random() - 0.5) * 6, (6 + Math.random() * 7) * (0.8 + power * 0.3), (Math.random() - 0.5) * 6), life: .7 + Math.random() * .5 });
+    }
     spawnFxSprite(base.clone().add(new THREE.Vector3(0, 1.6 * power, 0)), { color: 0x7d7466, size: 1.1 * power, life: 1.1, opacity: 0.3, additive: false, grow: 2.6, vel: new THREE.Vector3(0, 2.2, 0) }); // высокий столб дыма
+    for (let i = 0; i < 3; i++) { // продолжение столба выше: редеющий дым уносится вверх
+        const sp = base.clone(); sp.y += (0.8 + i * 1.1) * power;
+        spawnFxSprite(sp, { color: 0x6f665b, size: (1.3 + i * .5) * power, life: 1.3 + i * .4, opacity: .26, additive: false, grow: 2.6, vel: new THREE.Vector3((Math.random() - 0.5) * 1.2, 2.4 + Math.random() * 1.4, (Math.random() - 0.5) * 1.2) });
+    }
     pulseFlashLight(base, 3.4 * power, 0xff9040, 0.3);
     shakeForWorldPos(base, 0.28 * power);
 }
@@ -167,4 +204,4 @@ function spawnImpactSparks(pos, dir) {
         spawnFxSprite(pos, { color: new THREE.Color(0xffd9a0).multiplyScalar(1.8), size: 0.32, life: 0.22, opacity: 0.9, vel: v });
     }
 }
-function updateFx(dt) { updateFxSprites(dt); updateFlashLights(dt); updateMuzzleCones(dt); }
+function updateFx(dt) { updateFxSprites(dt); updateFlashLights(dt); updateMuzzleCones(dt); updateShockwaves(dt); }
