@@ -273,7 +273,7 @@ function createPBRMaps(type, c1, c2) {
     const bumpMap = new THREE.CanvasTexture(cBum);
     const roughnessMap = new THREE.CanvasTexture(cRgh);
     const metalnessMap = new THREE.CanvasTexture(cMet);
-    [map, bumpMap, roughnessMap, metalnessMap].forEach(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; }); // под острым углом текстуры не рябят
+    [map, bumpMap, roughnessMap, metalnessMap].forEach(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = (typeof renderer !== 'undefined' && renderer.capabilities && renderer.capabilities.getMaxAnisotropy) ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4; }); // анизотропия к максимуму устройства: под острым углом текстуры не рябят
     return { map, bumpMap, roughnessMap, metalnessMap };
 }
 

@@ -127,7 +127,7 @@ const wt = 2.4, wh = 3.2;
 const mLog = new THREE.MeshStandardMaterial({ map: woodMaps.map, bumpMap: woodMaps.bumpMap, bumpScale: 0.28, color: 0xcdb59e, roughness: 0.72, metalness: 0.02, envMapIntensity: 0.8 }); // мокрое дерево блестит, но без пересвета
 const mRoof = new THREE.MeshStandardMaterial({ map: roofMaps.map, bumpMap: roofMaps.bumpMap, bumpScale: 0.2, color: 0xb8a898, roughnessMap: roofMaps.roughnessMap, roughness: 0.72, metalnessMap: roofMaps.metalnessMap, metalness: 0.5, envMapIntensity: 0.9 }); // мокрая крыша отражает небо
 const mBrick = new THREE.MeshStandardMaterial({ color: 0x7e3b30, roughness: 0.78, envMapIntensity: 0.6 });
-const mWindow = new THREE.MeshStandardMaterial({ color: 0x8a6a3f, emissive: 0xffb84d, emissiveIntensity: 0.55, roughness: 0.35, metalness: 0.1, envMapIntensity: 0.8 });
+const mWindow = new THREE.MeshStandardMaterial({ color: 0x2e2419, emissive: 0xff9a3d, emissiveIntensity: 0.12, roughness: 0.18, metalness: 0.0, envMapIntensity: 0.7 }); // днём стекло тёмное, тёплый свет внутри — едва виден
 const mFrame = new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.8, envMapIntensity: 0.6 });
 [mLog, mRoof, mBrick, mWindow, mFrame].forEach(applyAerialPerspective);
 
@@ -186,14 +186,14 @@ function addHut(x, z, w, h, d, rotY = 0) {
     const winY = 0.45 + wallH * 0.52;
     [-w * 0.24, w * 0.24].forEach(wx => {
         mk(new THREE.BoxGeometry(0.78, 0.92, 0.1), mFrame, wx, winY, d / 2 + 0.02);
-        mk(new THREE.BoxGeometry(0.56, 0.7, 0.12), mWindow, wx, winY, d / 2 + 0.03);
-        mk(new THREE.BoxGeometry(0.06, 0.7, 0.03), mFrame, wx, winY, d / 2 + 0.1); // переплёт: окно из 4 стёкол
-        mk(new THREE.BoxGeometry(0.56, 0.06, 0.03), mFrame, wx, winY, d / 2 + 0.1);
+        mk(new THREE.BoxGeometry(0.56, 0.7, 0.12), mWindow, wx, winY, d / 2); // стекло утоплено за раму
+        mk(new THREE.BoxGeometry(0.06, 0.7, 0.03), mFrame, wx, winY, d / 2 + 0.055); // переплёт: окно из 4 стёкол
+        mk(new THREE.BoxGeometry(0.56, 0.06, 0.03), mFrame, wx, winY, d / 2 + 0.055);
     });
     mk(new THREE.BoxGeometry(0.1, 0.92, 0.78), mFrame, w / 2 + 0.02, winY, 0);
-    mk(new THREE.BoxGeometry(0.12, 0.7, 0.56), mWindow, w / 2 + 0.03, winY, 0);
-    mk(new THREE.BoxGeometry(0.03, 0.7, 0.06), mFrame, w / 2 + 0.1, winY, 0);
-    mk(new THREE.BoxGeometry(0.03, 0.06, 0.56), mFrame, w / 2 + 0.1, winY, 0);
+    mk(new THREE.BoxGeometry(0.12, 0.7, 0.56), mWindow, w / 2, winY, 0);
+    mk(new THREE.BoxGeometry(0.03, 0.7, 0.06), mFrame, w / 2 + 0.055, winY, 0);
+    mk(new THREE.BoxGeometry(0.03, 0.06, 0.56), mFrame, w / 2 + 0.055, winY, 0);
 
     mk(new THREE.BoxGeometry(1.4, 0.35, 1.1), mLog, 0, 0.32, d / 2 + 0.55);
 

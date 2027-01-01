@@ -164,7 +164,8 @@ dirLight.shadow.mapSize.set(2048, 2048);
 // (см. updateShadowFollow): те же 2048px дают ~3 см/тексель у места боя
 // вместо ~10 см — тени заметно резче, без роста стоимости.
 Object.assign(dirLight.shadow.camera, { near: 10, far: 280, left: -62, right: 62, top: 62, bottom: -62 });
-dirLight.shadow.bias = -0.0004;
+dirLight.shadow.bias = -0.0002;
+dirLight.shadow.normalBias = 0.03; // без normalBias — acne на наклонных поверхностях, с ним тени чистые
 scene.add(dirLight);
 scene.add(dirLight.target);
 const _shadowSnap = new THREE.Vector2(1e9, 1e9);

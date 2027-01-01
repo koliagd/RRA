@@ -198,12 +198,12 @@ const finalMat = fsMaterial({
         }
 
         float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-        col = mix(vec3(luma), col, 1.03);
+        col = mix(vec3(luma), col, 1.07);
         col = toDisplay(col);
         // Цветокоррекция дождливого дня: холодные синеватые тени, тёплые света, мягкий контраст
         float lum2 = dot(col, vec3(0.2126, 0.7152, 0.0722));
         col *= mix(vec3(0.93, 1.0, 1.1), vec3(1.07, 1.0, 0.9), smoothstep(0.08, 0.92, lum2));
-        col = mix(col, smoothstep(vec3(0.0), vec3(1.0), col), 0.22);
+        col = mix(col, smoothstep(vec3(0.0), vec3(1.0), col), 0.28);
         col = clamp(col, 0.0, 1.0);
         float d = length(vUv - 0.5);
         col *= 1.0 - 0.3 * smoothstep(0.45, 0.95, d);
@@ -212,6 +212,37 @@ const finalMat = fsMaterial({
 `);
 
 const rtType = HDR_OK ? THREE.HalfFloatType : THREE.UnsignedByteType;
+const fxaaMat = fsMaterial({
+    tInput: { value: null },
+    uTexel: { value: new THREE.Vector2(1 / 1280, 1 / 720) }
+}, `
+    uniform sampler2D tInput;
+    uniform vec2 uTexel;
+    varying vec2 vUv;
+    float lumOf(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+    void main() {
+        vec3 cM = texture2D(tInput, vUv).rgb;
+        float lM = lumOf(cM);
+        float lN = lumOf(texture2D(tInput, vUv + vec2(0.0, uTexel.y)).rgb);
+        float lS = lumOf(texture2D(tInput, vUv - vec2(0.0, uTexel.y)).rgb);
+        float lE = lumOf(texture2D(tInput, vUv + vec2(uTexel.x, 0.0)).rgb);
+        float lW = lumOf(texture2D(tInput, vUv - vec2(uTexel.x, 0.0)).rgb);
+        float lumaMin = min(lM, min(min(lN, lS), min(lE, lW)));
+        float lumaMax = max(lM, max(max(lN, lS), max(lE, lW)));
+        float range = lumaMax - lumaMin;
+        if (range < max(0.065, lumaMin * 0.25)) { gl_FragColor = vec4(cM, 1.0); return; }
+        vec2 grad = vec2(lE - lW, lN - lS);
+        vec2 edgeDir = vec2(-grad.y, grad.x);
+        float gl2 = dot(edgeDir, edgeDir);
+        vec2 stepUv = (gl2 > 0.00001) ? (edgeDir * inversesqrt(gl2) * uTexel * 1.5) : vec2(0.0);
+        vec3 cA = texture2D(tInput, vUv + stepUv).rgb;
+        vec3 cB = texture2D(tInput, vUv - stepUv).rgb;
+        float blend = clamp(range * 1.6 - 0.10, 0.0, 0.42);
+        vec3 col = mix(cM, (cA + cB) * 0.5, blend);
+        gl_FragColor = vec4(col, 1.0);
+    }
+`);
+
 function makeRT(w, h, withDepth) {
     w = Math.max(2, Math.round(w)); h = Math.max(2, Math.round(h));
     const opts = {
@@ -224,7 +255,7 @@ function makeRT(w, h, withDepth) {
     return new THREE.WebGLRenderTarget(w, h, opts);
 }
 
-let sceneRTs = [], bloomRTs = [];
+let sceneRTs = [], bloomRTs = [], aaRT = null;
 let frameIdx = 0, hasPrev = false, lastFps = 0;
 const prevVP = new THREE.Matrix4();
 const prevCamPos = new THREE.Vector3();
@@ -235,10 +266,12 @@ const _dbVec = new THREE.Vector2();
 function buildRenderTargets() {
     sceneRTs.forEach(rt => rt.dispose());
     bloomRTs.forEach(l => { l.a.dispose(); l.b.dispose(); });
+    if (aaRT) aaRT.dispose();
     const spec = qualitySpec(FX.level);
     renderer.getDrawingBufferSize(_dbVec);
     const w = Math.max(2, _dbVec.x * spec.ss), h = Math.max(2, _dbVec.y * spec.ss);
     sceneRTs = [makeRT(w, h, true), makeRT(w, h, true)];
+    aaRT = makeRT(w, h, false); // промежуточная мишень финального композита для FXAA
     bloomRTs = [];
     let bw = w / 2, bh = h / 2;
     for (let i = 0; i < 4; i++) {
@@ -340,7 +373,10 @@ function renderBoomFrame() {
     U.uMotionStrength.value = (FX.motion && validPrev) ? spec.motion : 0;
     U.uTaps.value = spec.taps;
     U.uHasPrev.value = validPrev ? 1 : 0;
-    drawQuad(finalMat, null);
+    drawQuad(finalMat, aaRT);
+    fxaaMat.uniforms.tInput.value = aaRT.texture;
+    fxaaMat.uniforms.uTexel.value.set(1 / aaRT.width, 1 / aaRT.height);
+    drawQuad(fxaaMat, null); // FXAA — уже по тонированной картинке, как принято
 
     prevVP.copy(_vpTmp);
     prevCamPos.copy(camera.position);
