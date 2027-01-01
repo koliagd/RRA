@@ -302,13 +302,31 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 float foam = 0.0;
                 for (int i = 0; i < 6; i++) {
                     vec4 tk = uTanks[i];
+                    if (tk.z < 0.01) continue;
                     vec2 dv = wp.xz - tk.xy;
                     float td = length(dv);
                     vec2 dirv = dv / max(td, 0.05);
                     float angN = wnoise(dirv * 2.3 + vec2(td * 0.25 - uTime * 0.55, uTime * 0.45));
+                    vec2 fwd = vec2(sin(tk.w), cos(tk.w));
+                    vec2 rgt = vec2(fwd.y, -fwd.x);
+                    float lx = dot(dv, fwd); // вдоль корпуса: + нос
+                    float lz = dot(dv, rgt); // поперёк
+                    // Кольца давления от корпуса (источник движется — за кормой тянутся)
                     float tw = sin(td * 6.5 - uTime * 4.6 + (angN - 0.5) * 5.0) * exp(-td * 0.3) * tk.z * (0.3 + 0.7 * angN);
                     proj.xy += vec2(tw * 0.011) * proj.w;
-                    foam += smoothstep(3.4, 1.7, td) * tk.z * (0.25 + 0.55 * angN) * (0.65 + 0.35 * sin(td * 8.0 - uTime * 5.5 + (angN - 0.5) * 4.0));
+                    // V-волна за кормой: рукава под углом расходятся назад, волны бегут по ним от танка
+                    float wakeArm = abs(lz) - max(-lx, 0.0) * 0.36;
+                    float behindF = (1.0 - smoothstep(-0.8, 0.8, lx)) * exp(-max(-lx - 1.0, 0.0) * 0.16);
+                    float armWave = sin(wakeArm * 6.0 - uTime * 4.2 + (angN - 0.5) * 3.0) * 0.5 + 0.5;
+                    float wakeBand = behindF * (1.0 - smoothstep(0.2, 1.6, abs(wakeArm))) * tk.z;
+                    proj.xy += vec2(armWave - 0.5) * wakeBand * 0.016 * proj.w;
+                    foam += wakeBand * armWave * (0.2 + 0.3 * angN);
+                    // Носовая волна: гребень у форштевня
+                    float bowF = smoothstep(1.2, 2.6, lx) * (1.0 - smoothstep(2.6, 3.8, lx)) * (1.0 - smoothstep(1.2, 2.4, abs(lz)));
+                    foam += bowF * tk.z * (0.3 + 0.4 * angN) * (0.7 + 0.3 * sin(uTime * 7.0 + td * 3.0));
+                    proj.xy += vec2(bowF * tk.z * 0.007) * proj.w;
+                    // Лёгкая пена у бортов
+                    foam += smoothstep(3.4, 1.7, td) * tk.z * (0.25 + 0.55 * angN) * (0.65 + 0.35 * sin(td * 8.0 - uTime * 5.5 + (angN - 0.5) * 4.0)) * 0.6;
                 }
                 foam = clamp(foam * 0.5, 0.0, 0.38); // пена у бортов лёгкая, без светящегося гало
                 vec2 rawUv = (proj.w > 0.0) ? proj.xy / max(proj.w, 0.0001) : vec2(-1.0);
@@ -471,7 +489,7 @@ function updateTankWaterUniforms() {
         if (t && t.alive && t.pos) {
             const wi = waterInfoAt(t.pos.x, t.pos.z);
             const sp = t.vel ? t.vel.length() : 0;
-            arr[i].set(t.pos.x, t.pos.z, wi.depth > 0.05 ? Math.max(0.14, Math.min(1, sp / 7)) : 0, 0);
+            arr[i].set(t.pos.x, t.pos.z, wi.depth > 0.05 ? Math.max(0.14, Math.min(1, sp / 7)) : 0, t.yaw || 0); // zw = курс: носу/корме нужна ориентация
         } else arr[i].set(0, 0, 0, 0);
     }
 }
@@ -505,7 +523,6 @@ function updateWaterReflection() {
     mists.forEach(sp => hidden.push(sp));
     splashes.forEach(s => hidden.push(s.mesh));
     if (typeof puddleSplashes !== 'undefined') puddleSplashes.forEach(s => hidden.push(s.mesh));
-    if (typeof wakes !== 'undefined') wakes.forEach(w => hidden.push(w.mesh));
     const prevVis = hidden.map(o => o.visible);
     hidden.forEach(o => o.visible = false);
     const prevTone = renderer.toneMapping;
