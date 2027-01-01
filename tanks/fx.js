@@ -246,6 +246,55 @@ function spawnImpactSparks(pos, dir) {
         spawnFxSprite(pos, { color: new THREE.Color(0xffd9a0).multiplyScalar(1.8), size: 0.32, life: 0.22, opacity: 0.9, vel: v });
     }
 }
+function makeWakeTexture() { // пенный след: V-образные рукава расходятся назад + churn по центру
+    try {
+        const c = document.createElement('canvas'); c.width = c.height = 128;
+        const ctx = c.getContext('2d');
+        ctx.clearRect(0, 0, 128, 128);
+        const grad = ctx.createLinearGradient(0, 128, 0, 0);
+        grad.addColorStop(0, 'rgba(255,255,255,.95)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.strokeStyle = grad; ctx.lineWidth = 7; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(64, 124); ctx.lineTo(10, 8); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(64, 124); ctx.lineTo(118, 8); ctx.stroke();
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(64, 124); ctx.lineTo(34, 16); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(64, 124); ctx.lineTo(94, 16); ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,.8)';
+        for (let i = 0; i < 90; i++) {
+            const k = Math.random();
+            const y = 124 - k * 112;
+            const spread = 4 + k * 44;
+            const x = 64 + (Math.random() - .5) * 2 * spread;
+            ctx.globalAlpha = (1 - k) * (.35 + Math.random() * .5);
+            ctx.beginPath(); ctx.arc(x, y, 1 + Math.random() * 3.2, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        return new THREE.CanvasTexture(c);
+    } catch (e) { return null; }
+}
+const wakeTex = makeWakeTexture();
+const wakeGeo = new THREE.PlaneGeometry(2.4, 3.4); wakeGeo.rotateX(-Math.PI / 2);
+const wakes = [];
+function spawnWake(pos, yaw) {
+    if (wakes.length >= 140) { const old = wakes.shift(); scene.remove(old.mesh); old.mesh.material.dispose(); }
+    const mat = new THREE.MeshBasicMaterial({ map: wakeTex || undefined, color: 0xe9f2ec, transparent: true, opacity: .55, depthWrite: false });
+    const m = new THREE.Mesh(wakeGeo, mat);
+    m.position.copy(pos);
+    m.rotation.y = yaw;
+    m.renderOrder = 2;
+    scene.add(m);
+    wakes.push({ mesh: m, life: 0, maxLife: 2.4 });
+}
+function updateWakes(dt) {
+    for (let i = wakes.length - 1; i >= 0; i--) {
+        const w = wakes[i]; w.life += dt;
+        const k = w.life / w.maxLife;
+        if (k >= 1) { scene.remove(w.mesh); w.mesh.material.dispose(); wakes.splice(i, 1); continue; }
+        w.mesh.material.opacity = .55 * (1 - k);
+        const s = 1 + k * .7;
+        w.mesh.scale.set(s, 1, s);
+    }
+}
 const trackPatches = [];
 const trackGeo = new THREE.PlaneGeometry(0.55, 1.35); trackGeo.rotateX(-Math.PI / 2);
 function stampTracks(t) { // отпечаток под обе гусеницы в текущей позиции/курсе танка
@@ -294,8 +343,9 @@ function updateTracks(dt) {
             // (Никакого «паровоза»: капли мелкие, у самой воды, пена прозрачная.)
             // Урона от воды нет: брод ~0.55 м, танк по оси катков в воде, башня сухая.
             {
-                const wy = riverWaterY(t.pos.x, t.pos.z);
-                const depth = wy - getGroundY(t.pos.x, t.pos.z);
+                const wi = (typeof waterInfoAt !== 'undefined') ? waterInfoAt(t.pos.x, t.pos.z) : { depth: riverWaterY(t.pos.x, t.pos.z) - getGroundY(t.pos.x, t.pos.z), y: riverWaterY(t.pos.x, t.pos.z) };
+                const wy = wi.y;
+                const depth = wi.depth;
                 const inWater = depth > 0.05;
                 const spd2 = t.vel ? t.vel.length() : 0;
                 const f3 = new THREE.Vector3(Math.sin(t.yaw), 0, Math.cos(t.yaw));
@@ -313,6 +363,13 @@ function updateTracks(dt) {
                 }
                 if (!inWater) { t._inWater = false; t._wadeAcc = 0; t._idleSplashAcc = 0; }
                 else if (spd2 > 0.5) { // на ходу: капли с бортов + нос + лёгкая пена за кормой
+                    t._wakeAcc = (t._wakeAcc || 0) + dt * spd2; // пенный след за кормой (река и лужи)
+                    while (t._wakeAcc >= .55) {
+                        t._wakeAcc -= .55;
+                        const pw2 = t.pos.clone().addScaledVector(f3, -2.3);
+                        pw2.y = wy + 0.04;
+                        spawnWake(pw2, t.yaw);
+                    }
                     t._wadeAcc = (t._wadeAcc || 0) + dt * (1.2 + spd2 * 1.1);
                     const sn3 = Math.min(1, spd2 / 9);
                     while (t._wadeAcc >= 1) {
@@ -355,4 +412,4 @@ function updateTracks(dt) {
         p.mesh.material.opacity = (p.base != null ? p.base : .38) * (1 - k);
     }
 }
-function updateFx(dt) { updateFxSprites(dt); updateFlashLights(dt); updateMuzzleCones(dt); updateShockwaves(dt); updateDamageSmoke(dt); updateTracks(dt); }
+function updateFx(dt) { updateFxSprites(dt); updateFlashLights(dt); updateMuzzleCones(dt); updateShockwaves(dt); updateDamageSmoke(dt); updateTracks(dt); updateWakes(dt); }
