@@ -195,7 +195,7 @@ function updateSplashes(dt) {
 // отражение смешивается по Френелю, края луж мягко растворяются в мокрую землю.
 const WATER_Y = -0.32;
 const reflectionRT = new THREE.WebGLRenderTarget(isCoarseWeather ? 512 : 768, isCoarseWeather ? 512 : 768, {
-    minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+    minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true,
     type: (typeof HDR_OK !== 'undefined' && HDR_OK) ? THREE.HalfFloatType : THREE.UnsignedByteType
 });
 const reflCamera = new THREE.PerspectiveCamera(camera.fov, camera.aspect, 0.2, 600);
@@ -342,7 +342,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 float ring = sin(length(cell) * 26.0 - uTime * 6.5 + n0 * 7.0) * 0.5 + 0.5;
                 float ringAmp = 0.35 + 0.65 * wnoise(wp.xz * 0.7 + vec2(uTime * 0.05, -uTime * 0.04));
                 vec4 proj = vProj;
-                proj.xy += (grad * 0.017 + vec2(ring - 0.5) * 0.006 * ringAmp) * proj.w;
+                proj.xy += clamp(grad * 0.017 + vec2(ring - 0.5) * 0.006 * ringAmp, vec2(-0.03), vec2(0.03)) * proj.w; // сдвиг ограничен в UV: на дальней воде сэмплы не прыгают по текстуре (полосы)
                 // Танки в воде: кольца и пена, разорванные шумом (фаза/амплитуда зависят от направления) — не идеальные окружности
                 float foam = 0.0;
                 for (int i = 0; i < 6; i++) {

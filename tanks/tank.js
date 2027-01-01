@@ -338,6 +338,13 @@ class Tank {
         }
 
         let fy = -28, tp = 0, tr = 0;
+        let inWaterNow = false;
+        try { // в воде притяжение слабее + лёгкая плавучесть: танк оседает мягче и не «камнем»
+            if (typeof waterInfoAt !== 'undefined') {
+                const wi0 = waterInfoAt(this.pos.x, this.pos.z);
+                if (wi0.depth > 0.05) { inWaterNow = true; fy = -15.5 + Math.min(6, wi0.depth * 10); }
+            }
+        } catch (e) { /* без воды — обычная гравитация */ }
         const eul = new THREE.Euler(this.pitch, this.yaw, this.roll, 'YXZ');
         for (let i = 0; i < 4; i++) {
             const off = (this.suspOffsets || wheelOffsets)[i], wp = off.clone().applyEuler(eul).add(this.pos);
@@ -348,7 +355,7 @@ class Tank {
             }
         }
 
-        this.vVel = (this.vVel + fy * dt) * Math.pow(0.4, dt);
+        this.vVel = (this.vVel + fy * dt) * Math.pow(inWaterNow ? 0.12 : 0.4, dt); // в воде вертикаль гасится сильнее
         this.pos.y += this.vVel * dt;
         const gy = getGroundY(this.pos.x, this.pos.z);
         if (this.pos.y < gy + 0.52) { this.pos.y = gy + 0.52; if (this.vVel < 0) this.vVel = 0; }
