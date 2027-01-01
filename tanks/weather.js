@@ -284,12 +284,20 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 float nzw = wfbm(baseP + vec2(0.0, ew));
                 vec2 grad = vec2(nxw - n0, nzw - n0) / ew;
                 float waveN = clamp((n0 - 0.5) * 1.7 + (nxw + nzw - 2.0 * n0) * 0.9, -1.2, 1.2);
+                // Второй слой — мелкая ветровая рябь: волна видна на поверхности, а не только дисторсией
+                vec2 fp2 = wp.xz * 1.8;
+                vec2 drift2 = (uEdgeFade > 1.5) ? vec2(-uTime * 0.85, uTime * 0.22) : vec2(uTime * 0.5, uTime * 0.34);
+                vec2 baseP2 = fp2 + drift2 + warp * 0.8;
+                float c0 = wfbm(baseP2);
+                float e2 = 0.35;
+                grad += vec2(wfbm(baseP2 + vec2(e2, 0.0)) - c0, wfbm(baseP2 + vec2(0.0, e2)) - c0) / e2 * 0.55;
+                waveN = clamp(waveN + (c0 - 0.5) * 1.1, -1.3, 1.3);
                 // Дождевая рябь: кольца ячеек, разбитые шумом по фазе и амплитуде (не ровная сетка)
                 vec2 cell = fract(wp.xz * 1.35 + vec2(uTime * 0.11, uTime * 0.08)) - 0.5;
                 float ring = sin(length(cell) * 26.0 - uTime * 6.5 + n0 * 7.0) * 0.5 + 0.5;
                 float ringAmp = 0.35 + 0.65 * wnoise(wp.xz * 0.7 + vec2(uTime * 0.05, -uTime * 0.04));
                 vec4 proj = vProj;
-                proj.xy += (grad * 0.011 + vec2(ring - 0.5) * 0.005 * ringAmp) * proj.w;
+                proj.xy += (grad * 0.017 + vec2(ring - 0.5) * 0.006 * ringAmp) * proj.w;
                 // Танки в воде: кольца и пена, разорванные шумом (фаза/амплитуда зависят от направления) — не идеальные окружности
                 float foam = 0.0;
                 for (int i = 0; i < 6; i++) {
@@ -302,7 +310,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                     proj.xy += vec2(tw * 0.011) * proj.w;
                     foam += smoothstep(3.4, 1.7, td) * tk.z * (0.25 + 0.55 * angN) * (0.65 + 0.35 * sin(td * 8.0 - uTime * 5.5 + (angN - 0.5) * 4.0));
                 }
-                foam = clamp(foam, 0.0, 0.65);
+                foam = clamp(foam * 0.5, 0.0, 0.38); // пена у бортов лёгкая, без светящегося гало
                 vec2 rawUv = (proj.w > 0.0) ? proj.xy / max(proj.w, 0.0001) : vec2(-1.0);
                 vec2 ruv = clamp(rawUv, 0.002, 0.998);
                 vec3 refl = texture2D(tReflect, ruv).rgb;
@@ -317,13 +325,13 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 vec3 Rr = normalize(vec3(-V.x, abs(V.y), -V.z));
                 vec3 skyFallback = mix(vec3(0.47, 0.53, 0.58), vec3(0.23, 0.29, 0.35), pow(clamp(Rr.y, 0.0, 1.0), 0.55));
                 refl = mix(skyFallback, refl, edgeF);
-                refl *= clamp(0.90 + waveN * 0.22 + grad.x * 0.18 + grad.y * 0.12, 0.55, 1.35); // блики по склонам волн
+                refl *= clamp(0.84 + waveN * 0.34 + grad.x * 0.30 + grad.y * 0.20, 0.45, 1.55); // блики по склонам волн — контрастнее
                 float fres = pow(1.0 - max(V.y, 0.0), 3.0);
                 float reflective = clamp(uBaseRefl + (0.95 - uBaseRefl) * fres, 0.0, 0.95);
-                vec3 deep = vec3(0.038, 0.034, 0.026);
+                vec3 deep = vec3(0.030, 0.034, 0.026);
                 float patchN = (wnoise(wp.xz * 0.32 + 4.7) - 0.5) * 2.0; // грязевые пятна тоже шумом, не синусами
                 deep *= 0.86 + 0.20 * patchN; // пятна светлее/темнее: поверхность не монотонная (имя не patch: это ключевое слово GLSL ES 3.0)
-                deep *= 0.90 + 0.16 * waveN; // полосы волн видны и там, где отражение слабое
+                deep *= 0.86 + 0.26 * waveN; // рельеф волн виден и там, где отражение слабое
                 float alpha = 0.82;
                 if (uEdgeFade > 0.5 && uEdgeFade < 1.5) {
                     float d = length(vUv - 0.5) * 2.0;
@@ -355,7 +363,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
 // Лужи: плоские места без склона и выше пруда, тот же материал с мягкой кромкой.
 const puddleGroup = new THREE.Group();
 scene.add(puddleGroup);
-const mPuddle = makeWaterMaterial(0.42, 1);
+const mPuddle = makeWaterMaterial(0.40, 1);
 for (let i = 0; i < 44; i++) {
     let x = 0, z = 0, y = 0, rad = 2, sy = 0.8, ok = false;
     for (let tr = 0; tr < 8 && !ok; tr++) {
@@ -437,7 +445,7 @@ const riverMesh = (() => {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
-    const m = new THREE.Mesh(g, makeWaterMaterial(0.46, 2));
+    const m = new THREE.Mesh(g, makeWaterMaterial(0.40, 2));
     m.renderOrder = 1;
     m.frustumCulled = false;
     scene.add(m);

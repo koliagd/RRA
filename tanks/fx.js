@@ -252,8 +252,8 @@ function makeWakeTexture() { // пенный след: V-образные рук
         const ctx = c.getContext('2d');
         ctx.clearRect(0, 0, 128, 128);
         const grad = ctx.createLinearGradient(0, 128, 0, 0);
-        grad.addColorStop(0, 'rgba(255,255,255,.95)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
-        ctx.strokeStyle = grad; ctx.lineWidth = 7; ctx.lineCap = 'round';
+        grad.addColorStop(0, 'rgba(255,255,255,.55)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.strokeStyle = grad; ctx.lineWidth = 5; ctx.lineCap = 'round';
         ctx.beginPath(); ctx.moveTo(64, 124); ctx.lineTo(10, 8); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(64, 124); ctx.lineTo(118, 8); ctx.stroke();
         ctx.lineWidth = 4;
@@ -265,7 +265,7 @@ function makeWakeTexture() { // пенный след: V-образные рук
             const y = 124 - k * 112;
             const spread = 4 + k * 44;
             const x = 64 + (Math.random() - .5) * 2 * spread;
-            ctx.globalAlpha = (1 - k) * (.35 + Math.random() * .5);
+            ctx.globalAlpha = (1 - k) * (.16 + Math.random() * .3);
             ctx.beginPath(); ctx.arc(x, y, 1 + Math.random() * 3.2, 0, Math.PI * 2); ctx.fill();
         }
         ctx.globalAlpha = 1;
@@ -277,21 +277,21 @@ const wakeGeo = new THREE.PlaneGeometry(2.4, 3.4); wakeGeo.rotateX(-Math.PI / 2)
 const wakes = [];
 function spawnWake(pos, yaw) {
     if (wakes.length >= 140) { const old = wakes.shift(); scene.remove(old.mesh); old.mesh.material.dispose(); }
-    const mat = new THREE.MeshBasicMaterial({ map: wakeTex || undefined, color: 0xe9f2ec, transparent: true, opacity: .55, depthWrite: false });
+    const mat = new THREE.MeshBasicMaterial({ map: wakeTex || undefined, color: 0xe9f2ec, transparent: true, opacity: .2, depthWrite: false });
     const m = new THREE.Mesh(wakeGeo, mat);
     m.position.copy(pos);
     m.rotation.y = yaw;
     m.renderOrder = 2;
     scene.add(m);
-    wakes.push({ mesh: m, life: 0, maxLife: 2.4 });
+    wakes.push({ mesh: m, life: 0, maxLife: 1.7 });
 }
 function updateWakes(dt) {
     for (let i = wakes.length - 1; i >= 0; i--) {
         const w = wakes[i]; w.life += dt;
         const k = w.life / w.maxLife;
         if (k >= 1) { scene.remove(w.mesh); w.mesh.material.dispose(); wakes.splice(i, 1); continue; }
-        w.mesh.material.opacity = .55 * (1 - k);
-        const s = 1 + k * .7;
+        w.mesh.material.opacity = .2 * (1 - k);
+        const s = 1 + k * .35;
         w.mesh.scale.set(s, 1, s);
     }
 }
@@ -364,8 +364,8 @@ function updateTracks(dt) {
                 if (!inWater) { t._inWater = false; t._wadeAcc = 0; t._idleSplashAcc = 0; }
                 else if (spd2 > 0.5) { // на ходу: капли с бортов + нос + лёгкая пена за кормой
                     t._wakeAcc = (t._wakeAcc || 0) + dt * spd2; // пенный след за кормой (река и лужи)
-                    while (t._wakeAcc >= .55) {
-                        t._wakeAcc -= .55;
+                    while (t._wakeAcc >= .85) {
+                        t._wakeAcc -= .85;
                         const pw2 = t.pos.clone().addScaledVector(f3, -2.3);
                         pw2.y = wy + 0.04;
                         spawnWake(pw2, t.yaw);
@@ -389,7 +389,7 @@ function updateTracks(dt) {
                         if (Math.random() < .8) { // пена за кормой — небольшая и прозрачная
                             const pw = t.pos.clone().addScaledVector(f3, -2.35 - Math.random() * .8).addScaledVector(r3, (Math.random() - .5) * 1.5);
                             pw.y = wy + 0.05;
-                            spawnFxSprite(pw, { color: 0xe8f2ee, size: .55 + Math.random() * .45, life: .6 + Math.random() * .35, opacity: .38, additive: false, grow: 1.6, vel: f3.clone().multiplyScalar(-.5).add(new THREE.Vector3(0, .12, 0)) });
+                            spawnFxSprite(pw, { color: 0xe8f2ee, size: .45 + Math.random() * .35, life: .55 + Math.random() * .3, opacity: .2, additive: false, grow: 1.2, vel: f3.clone().multiplyScalar(-.5).add(new THREE.Vector3(0, .12, 0)) });
                         }
                     }
                 } else { // стоит в воде: изредка капли у бортов
