@@ -22,13 +22,61 @@ function updateHintText() {
     if (!player.alive) {
         document.getElementById('hint').textContent = 'Танк подбит! Возрождение через несколько секунд…';
     } else if (pointerLocked) {
-        document.getElementById('hint').textContent = 'Мышь захвачена (ESC — отпустить) • ЛКМ/Пробел — огонь • WASD — езда • Shift/ПКМ — зум R — выровнять';
+        document.getElementById('hint').textContent = 'Мышь захвачена (ESC — отпустить) • ЛКМ/Пробел — огонь • WASD — езда • Shift/ПКМ — зум R — выровнять • P — пауза';
     } else {
-        document.getElementById('hint').textContent = 'ЛКМ/Пробел — огонь (и захват мыши) • ESC — отпустить курсор • WASD — езда • Shift/ПКМ — зум • R — выровнять';
+        document.getElementById('hint').textContent = 'ЛКМ/Пробел — огонь (и захват мыши) • ESC — отпустить курсор • WASD — езда • Shift/ПКМ — зум • R — выровнять • P — пауза';
     }
 }
 
+// Пауза: игровой цикл в game.js при paused только перерендеривает кадр.
+var paused = false;
+function setPaused(v) {
+    paused = v !== undefined ? !!v : !paused;
+    const ov = document.getElementById('pause');
+    if (ov) ov.style.display = paused ? 'block' : 'none';
+    const btn = document.getElementById('pause-btn');
+    if (btn) { btn.textContent = paused ? '▶' : '⏸'; if (btn.setAttribute) btn.setAttribute('aria-pressed', String(paused)); btn.title = paused ? 'Продолжить (P)' : 'Пауза (P)'; }
+    if (paused) {
+        for (const k in keys) keys[k] = false;
+        document.querySelectorAll('.t-btn.active').forEach(b => b.classList.remove('active'));
+        const fb = document.getElementById('fire-btn'); if (fb && fb.classList) fb.classList.remove('active');
+        if (document.exitPointerLock) document.exitPointerLock();
+    }
+}
+document.getElementById('pause-btn').addEventListener('click', () => setPaused());
+document.getElementById('pause-resume-btn').addEventListener('click', () => { setPaused(false); requestLock(); });
+document.getElementById('pause-reset-btn').addEventListener('click', () => resetGame());
+document.addEventListener('visibilitychange', () => { if (document.hidden && !paused) setPaused(true); });
+
+// Полный экран: кнопка в HUD, иконка переключается по событию смены режима.
+const fsRootEl = document.documentElement || null;
+function syncFsBtn() {
+    const btn = document.getElementById('fs-btn'); if (!btn) return;
+    const on = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    btn.textContent = on ? '✕' : '⛶';
+    if (btn.setAttribute) btn.setAttribute('aria-label', on ? 'Выйти из полноэкранного режима' : 'На весь экран');
+}
+{
+    const fsBtn0 = document.getElementById('fs-btn');
+    if (fsBtn0 && (!fsRootEl || !(fsRootEl.requestFullscreen || fsRootEl.webkitRequestFullscreen))) fsBtn0.style.display = 'none';
+    if (fsBtn0) fsBtn0.addEventListener('click', async () => {
+        try {
+            if (document.fullscreenElement || document.webkitFullscreenElement) {
+                if (document.exitFullscreen) await document.exitFullscreen(); else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+            } else if (fsRootEl) {
+                if (fsRootEl.requestFullscreen) { const pr = fsRootEl.requestFullscreen({ navigationUI: 'hide' }); if (pr && pr.catch) pr.catch(() => {}); }
+                else fsRootEl.webkitRequestFullscreen();
+            }
+        } catch (err) {}
+        syncFsBtn();
+    });
+    document.addEventListener('fullscreenchange', syncFsBtn);
+    document.addEventListener('webkitfullscreenchange', syncFsBtn);
+    syncFsBtn();
+}
+
 window.addEventListener('keydown', e => {
+    if (e.code === 'KeyP' && !e.repeat) { setPaused(); return; }
     keys[e.code] = true;
     if (e.code === 'Space') { e.preventDefault(); player.shoot(); }
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') sniper = !sniper;
@@ -45,12 +93,28 @@ renderer.domElement.addEventListener('mousedown', e => {
     } else if (e.button === 2) sniper = !sniper;
 });
 
+// Мобильное управление на pointer-событиях: работает и для касаний, и для мыши,
+// несколько кнопок сразу (езда + огонь) не мешают друг другу.
+function bindHold(el, down, up) {
+    if (!el) return;
+    el.addEventListener('pointerdown', e => { e.preventDefault(); down(); });
+    const off = e => { if (e) e.preventDefault(); up(); };
+    el.addEventListener('pointerup', off);
+    el.addEventListener('pointercancel', off);
+    el.addEventListener('pointerleave', off);
+    el.addEventListener('contextmenu', e => e.preventDefault());
+}
 document.querySelectorAll('.t-btn').forEach(b => {
     const k = b.dataset.key;
-    b.addEventListener('touchstart', e => { e.preventDefault(); keys[k] = true; b.classList.add('active'); });
-    b.addEventListener('touchend', e => { e.preventDefault(); keys[k] = false; b.classList.remove('active'); });
+    bindHold(b, () => { keys[k] = true; b.classList.add('active'); }, () => { keys[k] = false; b.classList.remove('active'); });
 });
-document.getElementById('fire-btn').addEventListener('touchstart', e => { e.preventDefault(); player.shoot(); });
+const fireBtnEl = document.getElementById('fire-btn');
+bindHold(fireBtnEl, () => { if (!paused && !matchOver) player.shoot(); if (fireBtnEl.classList) fireBtnEl.classList.add('active'); }, () => { if (fireBtnEl.classList) fireBtnEl.classList.remove('active'); });
+const snipeBtnTouch = document.getElementById('snipe-btn');
+if (snipeBtnTouch) {
+    snipeBtnTouch.addEventListener('pointerdown', e => { e.preventDefault(); if (!paused) sniper = !sniper; });
+    snipeBtnTouch.addEventListener('contextmenu', e => e.preventDefault());
+}
 
 let matchOver = false;
 
@@ -71,6 +135,7 @@ function checkEnd() {
     if (!player.alive) updateHintText();
 }
 function resetGame() {
+    setPaused(false);
     matchOver = sniper = false;
     document.getElementById('msg').style.display = 'none';
     document.getElementById('msg-btn').style.display = '';

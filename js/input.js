@@ -3,7 +3,7 @@
   const R=window.RRA,canvas=R.$('game-canvas');
   let gesture=null;
   const isEditable=target=>target instanceof Element&&!!target.closest('textarea,input,[contenteditable="true"]');
-  window.addEventListener('keydown',event=>{if(isEditable(event.target)||!R.game.isPlaying)return;const code=event.code;let action=null;if(code==='ArrowLeft'||code==='KeyA')action=R.game.moveL;else if(code==='ArrowRight'||code==='KeyD')action=R.game.moveR;else if(code==='ArrowUp'||code==='KeyW'||code==='Space')action=R.game.jump;else if(code==='ArrowDown'||code==='KeyS')action=R.game.moveD;if(action){event.preventDefault();if(!event.repeat)action();}});
+  window.addEventListener('keydown',event=>{if(isEditable(event.target))return;const code=event.code;if((code==='Escape'||code==='KeyP')&&R.game.isPlaying&&!event.repeat){event.preventDefault();R.game.setPaused(!R.game.state.paused);return;}if(!R.game.isPlaying||R.game.state.paused)return;let action=null;if(code==='ArrowLeft'||code==='KeyA')action=R.game.moveL;else if(code==='ArrowRight'||code==='KeyD')action=R.game.moveR;else if(code==='ArrowUp'||code==='KeyW'||code==='Space')action=R.game.jump;else if(code==='ArrowDown'||code==='KeyS')action=R.game.moveD;if(action){event.preventDefault();if(!event.repeat)action();}});
   function start(x,y,id){if(!R.game.isPlaying||gesture)return;gesture={x,y,id,done:false};}
   function move(x,y){if(!gesture||gesture.done||!R.game.isPlaying)return;const dx=x-gesture.x,dy=y-gesture.y,ax=Math.abs(dx),ay=Math.abs(dy),threshold=window.innerWidth<400?24:28;if(Math.max(ax,ay)<threshold)return;gesture.done=true;if(ax>ay){if(dx>0)R.game.moveR();else R.game.moveL();}else if(dy<0)R.game.jump();else R.game.moveD();}
   function end(){gesture=null;}

@@ -33,6 +33,7 @@ const reticleEl = document.getElementById('reticle');
 const rangeEl = document.getElementById('reticle-range');
 const msgEl = document.getElementById('msg'), msgTitleEl = document.getElementById('msg-title'),
     msgDescEl = document.getElementById('msg-desc'), msgBtnEl = document.getElementById('msg-btn');
+const snipeBtnEl = document.getElementById('snipe-btn');
 const _aimDir = new THREE.Vector3(), _aimFar = new THREE.Vector3();
 var reticleLockTank = null; // танк под прицелом прямо сейчас (выстрел игрока по нему — гарантированный)
 var currentAimPt = null; // точка луча прицела: выстрел игрока сводится точно в неё
@@ -42,6 +43,7 @@ let lastRange = -1, lastRespawnSec = -1;
 function animate(now) {
     requestAnimationFrame(animate);
     const dt = Math.min((now - last) / 1000, 0.05); last = now;
+    if (paused) { renderBoomFrame(); return; } // пауза: мир заморожен, перерендериваем тот же кадр
 
     let thr = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0);
     let steer = (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) - (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
@@ -114,6 +116,7 @@ function animate(now) {
         if (rangeEl) rangeEl.textContent = hit ? rng + ' м' : '';
     }
 
+    if (snipeBtnEl && snipeBtnEl.classList) snipeBtnEl.classList.toggle('active', !!sniper);
     player.update(dt, thr, steer, aimPt);
 
     document.getElementById('reload-bar').style.width = (player.cd <= 0 ? 100 : ((player.specs.reload - player.cd) / player.specs.reload) * 100) + '%';

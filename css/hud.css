@@ -17,3 +17,7 @@
 #swipe-hint{position:fixed;bottom:max(15px,var(--safe-bottom));left:50%;transform:translateX(-50%);z-index:6;display:none;align-items:center;justify-content:center;gap:8px;width:max-content;max-width:calc(100% - 24px);padding:8px 12px;border-radius:20px;background:rgba(17,24,34,.82);border:1px solid rgba(255,255,255,.13);color:#edf2f7;font-size:10px;font-weight:650;line-height:1.3;text-align:center;pointer-events:none}
 #swipe-hint i{height:3px;width:3px;border-radius:50%;background:#ff6875;flex:none}
 #toast{position:fixed;bottom:max(22px,var(--safe-bottom));left:50%;transform:translateX(-50%);background:var(--sec);color:#101a15;font-weight:750;line-height:1.3;padding:8px 15px;border-radius:15px;z-index:50;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:calc(100% - 28px);text-align:center}
+.corner-btns{position:fixed;top:50%;right:max(12px,var(--safe-right));transform:translateY(-50%);z-index:40;display:flex;flex-direction:column;gap:8px}
+.corner-btn{width:46px;height:46px;border-radius:14px;border:1px solid rgba(255,255,255,.25);background:rgba(17,24,34,.85);color:#fff;font-size:20px;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 16px rgba(0,0,0,.3)}
+.corner-btn:active{transform:scale(.94)}
+body:not(.is-playing) #pause-btn{display:none}

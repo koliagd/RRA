@@ -16,6 +16,10 @@
 <body>
   <main id="game" aria-label="Rolling Red Apple">
     <canvas id="game-canvas" aria-label="Игровое поле: яблоко катится по кухонному столу"></canvas>
+    <div class="corner-btns">
+      <button id="pause-btn" class="corner-btn" type="button" aria-pressed="false" aria-label="Пауза" title="Пауза (P)">⏸</button>
+      <button id="fs-btn" class="corner-btn" type="button" aria-label="На весь экран" title="На весь экран">⛶</button>
+    </div>
 
     <div id="hud" aria-label="Показатели игры" hidden>
       <div class="hud-left">
@@ -71,8 +75,8 @@
           <button class="btn btn-primary" id="start-offline-btn" type="button"><span class="btn-icon" aria-hidden="true">▶</span> Играть офлайн</button>
           <button class="btn btn-sec" id="open-p2p-btn" type="button"><span class="btn-icon" aria-hidden="true">⇄</span> P2P-дуэль по коду</button>
           <button class="btn btn-sec" id="open-shop-btn" type="button">🥕 Магазин · собрано <span id="menu-carrots">0</span></button>
-          <div class="controls-note desktop-controls"><strong>A / D</strong> или <strong>← / →</strong> — полосы; <strong>W / Пробел</strong> — прыжок; <strong>S / ↓</strong> — подкат.</div>
-          <div class="controls-note mobile-controls"><strong>Свайпы:</strong> влево / вправо — полосы, вверх — прыжок, вниз — подкат.</div>
+          <div class="controls-note desktop-controls"><strong>A / D</strong> или <strong>← / →</strong> — полосы; <strong>W / Пробел</strong> — прыжок; <strong>S / ↓</strong> — подкат; <strong>P / Esc</strong> — пауза.</div>
+          <div class="controls-note mobile-controls"><strong>Свайпы:</strong> влево / вправо — полосы, вверх — прыжок, вниз — подкат. Кнопки ⏸ — пауза, ⛶ — на весь экран.</div>
         </div>
 
         <div class="shop-box" id="shop-panel" hidden>
@@ -96,6 +100,16 @@
           <button class="btn btn-sec btn-sm back-btn" id="back-menu-btn" type="button">Назад</button>
         </div>
         <p class="menu-footer">RRA · без установки · офлайн</p>
+      </div>
+    </section>
+
+    <section class="overlay" id="pause-overlay" aria-labelledby="pause-title" hidden>
+      <div class="panel pause-panel">
+        <div class="result-mark" aria-hidden="true">⏸</div>
+        <h2 id="pause-title">Пауза</h2>
+        <p class="sub">Забег заморожен — передохни и продолжим с того же места.</p>
+        <button class="btn btn-primary" id="pause-resume-btn" type="button">▶ Продолжить</button>
+        <button class="btn btn-sec" id="pause-menu-btn" type="button">В меню</button>
       </div>
     </section>
 
