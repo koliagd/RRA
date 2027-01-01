@@ -230,18 +230,25 @@ function makeWaterMaterial(baseRefl, edgeFade) {
         transparent: true, depthWrite: false,
         uniforms: {
             tReflect: waterShared.tReflect, uTexMatrix: waterShared.uTexMatrix, uTime: waterShared.uTime, uPlaneY: waterShared.uPlaneY, uTanks: waterShared.uTanks,
-            uBaseRefl: { value: baseRefl }, uEdgeFade: { value: edgeFade },
+            uBaseRefl: { value: baseRefl }, uEdgeFade: { value: edgeFade }, uWaveAmp: { value: edgeFade > 1.5 ? 0.08 : 0.0 }, // шаг 1: только река, только ambient-зыбь
             uFogColor: { value: new THREE.Color(0x9db2c2) }
         },
         vertexShader: `
             uniform mat4 uTexMatrix;
-            uniform float uPlaneY;
+            uniform float uPlaneY, uTime, uWaveAmp;
             varying vec3 vWorldPos;
             varying vec4 vProj;
             varying vec2 vUv;
+            float swellH(vec2 xz, float t) { // ходовая зыбь: длины волн 7.1/5.1/3.4 м при шаге ленты 2 м — без алиасинга
+                return (sin(dot(xz, vec2(0.83, 0.31)) - t * 1.4) * 0.5
+                      + sin(dot(xz, vec2(-0.52, 1.13)) - t * 1.9 + 1.7) * 0.32
+                      + sin(dot(xz, vec2(1.71, -0.64)) - t * 2.6 + 4.1) * 0.18) * uWaveAmp;
+            }
             void main() {
                 vUv = uv;
                 vec4 wp = modelMatrix * vec4(position, 1.0);
+                float env = smoothstep(0.0, 0.20, uv.x) * (1.0 - smoothstep(0.80, 1.0, uv.x));
+                wp.y += swellH(wp.xz, uTime) * env; // шаг 1: только ambient-зыбь на старой ленте
                 vWorldPos = wp.xyz;
                 vec4 rp = wp;
                 rp.y = 2.0 * uPlaneY - wp.y; // отражённая точка: направление из зеркальной камеры = настоящее отражённое направление (небо не «уезжает» под углом)
