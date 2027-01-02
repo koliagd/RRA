@@ -2,7 +2,7 @@
 // Классические скрипты с общей областью видимости: порядок тегов в boom-tanks.html важен, не переставлять.
 // --- ПРОЦЕДУРНЫЕ PBR-ТЕКСТУРЫ ---
 function createPBRMaps(type, c1, c2) {
-    const size = type === 'field' ? 512 : 256;
+    const size = type === 'field' ? 512 : (type === 'armor' ? 384 : 256); // v96: броня — крупнее холст, камуфляж мельче
     const cAlb = document.createElement('canvas'), cBum = document.createElement('canvas'), cRgh = document.createElement('canvas'), cMet = document.createElement('canvas');
     cAlb.width = cBum.width = cRgh.width = cMet.width = size;
     cAlb.height = cBum.height = cRgh.height = cMet.height = size;
@@ -10,7 +10,7 @@ function createPBRMaps(type, c1, c2) {
 
     a.fillStyle = '#' + c1.toString(16).padStart(6, '0'); a.fillRect(0, 0, size, size);
     b.fillStyle = '#808080'; b.fillRect(0, 0, size, size);
-    r.fillStyle = type === 'armor' ? '#d8d8d8' : '#ebebeb'; r.fillRect(0, 0, size, size);
+    r.fillStyle = type === 'armor' ? '#e6e6e6' : '#ebebeb'; // v96: матовее r.fillRect(0, 0, size, size);
     // Металличность: крашеная броня — почти диэлектрик, голый металл на сколах/царапинах — яркий.
     m.fillStyle = type === 'armor' ? '#2e2e2e' : (type === 'track' ? '#555555' : '#141414'); m.fillRect(0, 0, size, size);
 
@@ -21,9 +21,9 @@ function createPBRMaps(type, c1, c2) {
             a.ellipse((i * 53) % size, (i * 89) % size, 42, 22, i * 0.8, 0, Math.PI * 2);
             a.fill();
         }
-        for (let i = 0; i < 520; i++) {
-            const x = (i * 73) % size, y = (i * 131) % size, rad = 1.5 + (i % 7);
-            a.fillStyle = i % 3 === 0 ? 'rgba(84, 66, 46, 0.58)' : (i % 3 === 1 ? 'rgba(112, 92, 66, 0.48)' : 'rgba(58, 45, 32, 0.55)');
+        for (let i = 0; i < 380; i++) { // v96: крапин меньше, мельче и прозрачнее — без резкого шума
+            const x = (i * 73) % size, y = (i * 131) % size, rad = 1 + (i % 4);
+            a.fillStyle = i % 3 === 0 ? 'rgba(84, 66, 46, 0.34)' : (i % 3 === 1 ? 'rgba(112, 92, 66, 0.28)' : 'rgba(58, 45, 32, 0.32)');
             a.beginPath(); a.ellipse(x, y, rad * 1.4, rad * 0.85, (i % 5) * 0.6, 0, Math.PI * 2); a.fill();
             b.fillStyle = '#a6a6a6';
             b.beginPath(); b.arc(x, y, rad, 0, Math.PI * 2); b.fill();
@@ -35,7 +35,7 @@ function createPBRMaps(type, c1, c2) {
 
         for (let i = 0; i < 70; i++) {
             const x = (i * 97) % size, y = (i * 43) % size, len = 5 + (i % 12);
-            a.strokeStyle = 'rgba(175,180,175,0.18)'; a.lineWidth = 1;
+            a.strokeStyle = 'rgba(175,180,175,0.12)'; // v96: царапины тише a.lineWidth = 1;
             a.beginPath(); a.moveTo(x, y); a.lineTo(x + len, y + (i % 5) - 2); a.stroke();
             r.strokeStyle = '#9a9a9a'; r.lineWidth = 1;
             r.beginPath(); r.moveTo(x, y); r.lineTo(x + len, y + (i % 5) - 2); r.stroke();
@@ -49,12 +49,12 @@ function createPBRMaps(type, c1, c2) {
         const arand = () => { aseed = (aseed * 16807) % 2147483647; return (aseed - 1) / 2147483646; };
         const cAccentHex = '#' + c2.toString(16).padStart(6, '0');
         // Камуфляжные пятна неправильной формы (кластеры эллипсов)
-        for (let i = 0; i < 26; i++) {
+        for (let i = 0; i < 34; i++) { // v96: камуфляжные пятна мельче и мягче по контрасту
             const cx = arand() * size, cy = arand() * size;
-            a.fillStyle = i % 3 === 0 ? cAccentHex : 'rgba(30,34,28,0.55)';
+            a.fillStyle = i % 3 === 0 ? ('rgba(' + ((c2 >> 16) & 255) + ',' + ((c2 >> 8) & 255) + ',' + (c2 & 255) + ',0.82)') : 'rgba(30,34,28,0.42)';
             for (let j = 0; j < 4; j++) {
                 a.beginPath();
-                a.ellipse(cx + (arand() - 0.5) * 46, cy + (arand() - 0.5) * 30, 16 + arand() * 30, 9 + arand() * 18, arand() * Math.PI, 0, Math.PI * 2);
+                a.ellipse(cx + (arand() - 0.5) * 26, cy + (arand() - 0.5) * 16, 7 + arand() * 13, 4 + arand() * 8, arand() * Math.PI, 0, Math.PI * 2);
                 a.fill();
             }
             r.fillStyle = 'rgba(200,200,200,0.35)';

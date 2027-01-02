@@ -37,7 +37,8 @@ const skyUniforms = {
     uMieG: { value: 0.85 },
     uSunIntensity: { value: 16.0 },
     uHorizonColor: { value: new THREE.Color(0x9a7f66) },
-    uGroundColor: { value: new THREE.Color(0x3f4438) } // мокрая земля в сумерках
+    uGroundColor: { value: new THREE.Color(0x3f4438) }, // мокрая земля в сумерках
+    uTime: { value: 0 } // v96: дрейф облаков
 };
 
 const skyMat = new THREE.ShaderMaterial({
@@ -59,7 +60,21 @@ const skyMat = new THREE.ShaderMaterial({
         uniform float uSunIntensity;
         uniform vec3 uHorizonColor;
         uniform vec3 uGroundColor;
+        uniform float uTime;
         varying vec3 vWorldDir;
+
+        float skyHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+        float skyNoise(vec2 p){
+            vec2 i = floor(p), f = fract(p);
+            vec2 u = f * f * (3.0 - 2.0 * f);
+            return mix(mix(skyHash(i), skyHash(i + vec2(1.0, 0.0)), u.x),
+                       mix(skyHash(i + vec2(0.0, 1.0)), skyHash(i + vec2(1.0, 1.0)), u.x), u.y);
+        }
+        float skyFbm(vec2 p){
+            float v = 0.0, amp = 0.55;
+            for (int i = 0; i < 4; i++) { v += (skyNoise(p) * 2.0 - 1.0) * amp; p = vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8) * 2.05; amp *= 0.5; }
+            return v;
+        }
 
         void main() {
             vec3 dir = normalize(vWorldDir);
@@ -84,6 +99,19 @@ const skyMat = new THREE.ShaderMaterial({
 
             vec3 skyCol = (rayleigh + mie + vec3(1.0, 0.92, 0.78) * (sunDisk + sunGlow)) * (uSunIntensity * 0.11);
 
+            { // v96: процедурные облака на плоскости неба + слоистая дымка у горизонта
+                vec2 cuv = dir.xz / max(dir.y + 0.18, 0.05) * 1.35 + vec2(uTime * 0.006, uTime * 0.0015);
+                float dens = skyFbm(cuv * 1.7) * 0.5 + 0.5;
+                float cloudCover = smoothstep(0.56, 0.74, dens);
+                float cloudFade = smoothstep(0.01, 0.1, y) * (1.0 - smoothstep(0.4, 0.75, y) * 0.3);
+                float sunLit = pow(max(dot(dir, normalize(uSunDir)), 0.0), 3.0);
+                vec3 cloudCol = mix(vec3(0.34, 0.31, 0.42), vec3(1.08, 0.8, 0.6), clamp(sunLit * 0.85 + 0.12, 0.0, 1.0));
+                cloudCol += vec3(1.0, 0.75, 0.45) * cloudCover * (1.0 - cloudCover) * 4.0 * sunLit * 0.35;
+                skyCol = mix(skyCol, cloudCol, cloudCover * cloudFade * 0.8);
+                float hazN = skyFbm(vec2((dir.x + dir.z) * 2.6 + uTime * 0.01, y * 26.0)) * 0.5 + 0.5;
+                float hazeAmt = exp(-abs(y) * 15.0) * (0.45 + 0.55 * hazN);
+                skyCol = mix(skyCol, uHorizonColor * (0.92 + 0.3 * max(cosTheta, 0.0)), hazeAmt * 0.4);
+            }
             float horizonMix = exp(-abs(y) * 9.5);
             skyCol = mix(skyCol, uHorizonColor * (1.0 + max(0.0, cosTheta) * 0.22), horizonMix * 0.82); // v95: горизонт сильнее уходит в цвет дымки
             if (y < 0.0) {

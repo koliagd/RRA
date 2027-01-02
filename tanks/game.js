@@ -90,6 +90,7 @@ function animate(now) {
     updateFx(dt);
     updateWeather(dt); // дождь, лужи, туман, молнии
     skyDome.position.copy(camera.position);
+    skyUniforms.uTime.value = (now * 0.001) % 3600; // v96: облака медленно плывут (круг — точность float на длинных сессиях)
     camera.updateMatrixWorld();
 
     // Прицел другим методом: виртуальная ось обзора (yaw/pitch камеры) — луч из позиции камеры

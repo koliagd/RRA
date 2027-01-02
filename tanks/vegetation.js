@@ -12,9 +12,46 @@ function vegRnd() {
 
 // --- Трава: один InstancedMesh из ~2600 травинок-конусов вместо тысяч мешей ---
 {
-    const bladeGeo = new THREE.ConeGeometry(0.045, 0.42, 4);
-    bladeGeo.translate(0, 0.16, 0);
-    const bladeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1.0, metalness: 0, envMapIntensity: 0.2 });
+    // v96: пучки травы — крестовые плашки с нарисованными травинками и затемнением у корней (вместо конусов)
+    const tuftCanvas = document.createElement('canvas'); tuftCanvas.width = tuftCanvas.height = 128;
+    const tg = tuftCanvas.getContext('2d');
+    {
+        let seed = 777; const trnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+        const palette = ['#5e7d38', '#739144', '#869e4e', '#4d692c', '#9aa656', '#7d7846'];
+        for (let i = 0; i < 34; i++) {
+            const x0 = 14 + trnd() * 100, bend = (trnd() - 0.5) * 42, hh = 62 + trnd() * 58, wdt = 2.2 + trnd() * 2.6;
+            tg.fillStyle = palette[i % palette.length];
+            tg.beginPath();
+            tg.moveTo(x0 - wdt, 128);
+            tg.quadraticCurveTo(x0 - wdt * 0.3 + bend * 0.4, 128 - hh * 0.6, x0 + bend, 128 - hh);
+            tg.lineTo(x0 + bend + wdt * 0.4, 128 - hh * 0.97);
+            tg.quadraticCurveTo(x0 + wdt * 0.3 + bend * 0.4, 128 - hh * 0.6, x0 + wdt, 128);
+            tg.closePath(); tg.fill();
+        }
+        const shade = tg.createLinearGradient(0, 128, 0, 30);
+        shade.addColorStop(0, 'rgba(18, 26, 10, 0.62)');
+        shade.addColorStop(0.55, 'rgba(18, 26, 10, 0.18)');
+        shade.addColorStop(1, 'rgba(18, 26, 10, 0)');
+        tg.fillStyle = shade; tg.fillRect(0, 0, 128, 128);
+    }
+    const tuftTex = new THREE.CanvasTexture(tuftCanvas); tuftTex.encoding = THREE.sRGBEncoding;
+    const bladeGeo = (() => {
+        const pos = [], uv = [], col = [], idx = [];
+        [[1, 0], [0, 1]].forEach(([ax, az]) => {
+            const base = pos.length / 3, w = 0.62, h = 0.52;
+            pos.push(-ax * w / 2, 0, -az * w / 2, ax * w / 2, 0, az * w / 2, ax * w / 2, h, az * w / 2, -ax * w / 2, h, -az * w / 2);
+            uv.push(0, 0, 1, 0, 1, 1, 0, 1);
+            col.push(0.42, 0.40, 0.36, 0.42, 0.40, 0.36, 1, 1, 1, 1, 1, 1); // корни темнее (вершинный цвет)
+            idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        });
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        g.setIndex(idx); g.computeVertexNormals();
+        return g;
+    })();
+    const bladeMat = new THREE.MeshStandardMaterial({ map: tuftTex, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true, roughness: 1.0, metalness: 0, envMapIntensity: 0.2 });
     applyAerialPerspective(bladeMat);
 
     const COUNT = 4200;
@@ -42,7 +79,7 @@ function vegRnd() {
         pv.set(x, y - 0.03, z);
         m4.compose(pv, q, sc);
         grass.setMatrixAt(placed, m4);
-        col.setHSL(0.23 + vegRnd() * 0.06, 0.22 + vegRnd() * 0.12, 0.11 + vegRnd() * 0.08); // v90: трава спокойнее, меньше неона
+        col.setHSL(0.23 + vegRnd() * 0.06, 0.18 + vegRnd() * 0.12, 0.6 + vegRnd() * 0.3); // v96: светлый оттенок поверх текстуры пучка
         grass.setColorAt(placed, col);
         placed++;
     }
