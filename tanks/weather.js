@@ -298,17 +298,18 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 float e2 = 0.35;
                 grad += vec2(wfbm(baseP2 + vec2(e2, 0.0)) - c0, wfbm(baseP2 + vec2(0.0, e2)) - c0) / e2 * 0.55;
                 waveN = clamp(waveN + (c0 - 0.5) * 1.1, -1.3, 1.3);
-                float swellVis = (n0 - 0.5) * 1.6 + (c0 - 0.5) * 0.7; // виртуальная высота гребней: река «поднимается» шейдингом, вершины плоские
+                float swellVis = (n0 - 0.5) * 2.0 + (c0 - 0.5) * 0.9; // v79: амплитуда виртуальной высоты поднята // виртуальная высота гребней: река «поднимается» шейдингом, вершины плоские
                 // Дождевая рябь: кольца ячеек, разбитые шумом по фазе и амплитуде (не ровная сетка)
                 vec2 cell = fract(wp.xz * 1.35 + vec2(uTime * 0.11, uTime * 0.08)) - 0.5;
                 float ring = sin(length(cell) * 26.0 - uTime * 6.5 + n0 * 7.0) * 0.5 + 0.5;
                 float ringAmp = 0.35 + 0.65 * wnoise(wp.xz * 0.7 + vec2(uTime * 0.05, -uTime * 0.04));
                 vec4 proj = vProj;
-                proj.xy += (grad * 0.017 + vec2(ring - 0.5) * 0.006 * ringAmp) * proj.w;
+                proj.xy += (grad * 0.023 + vec2(ring - 0.5) * 0.006 * ringAmp) * proj.w; // v79: искажение отражения волнами сильнее
                 // Танки в воде — НОВЫЙ СПОСОБ (фрагментный, без сдвига вершин): чистых синусов здесь нет,
                 // поэтому нечему складываться в полосы. Реакция = плавные гауссианы носа/кормы + шумовые
                 // пятна-пены; рябь — шум в полярных координатах (дистанция, направление), ползущий наружу.
                 float foam = 0.0;
+                float tankLift = 0.0; // v79: носовой вал светлее, провал за кормой темнее
                 for (int i = 0; i < 6; i++) {
                     vec4 tk = uTanks[i];
                     if (tk.z < 0.01) continue;
@@ -322,24 +323,25 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                     float lz = dot(dv, rgt); // поперёк
                     // Расходящаяся рябь: шум по (дистанция, угол), ползущий наружу — ломаные дуги, не кольца-полосы
                     float rippleN = wnoise(vec2(td * 0.85 - uTime * 1.6, angN * 4.0 + td * 0.15)) - 0.5;
-                    proj.xy += vec2(rippleN * 0.020) * exp(-td * 0.28) * tk.z * proj.w;
+                    proj.xy += vec2(rippleN * 0.032) * exp(-td * 0.22) * tk.z * proj.w; // v79: рябь от танка дальше и заметнее
                     // Носовой вал и провал за кормой: гладкие гауссианы вдоль корпуса
                     float bowG = exp(-((lx - 2.6) * (lx - 2.6) + lz * lz) * 0.35) * tk.z;
                     float sternG = exp(-((lx + 2.4) * (lx + 2.4) + lz * lz) * 0.30) * tk.z;
-                    proj.xy += vec2((bowG * 0.7 - sternG * 0.55) * 0.012) * proj.w;
+                    proj.xy += vec2((bowG * 0.7 - sternG * 0.55) * 0.020) * proj.w;
+                    tankLift += bowG * 0.10 - sternG * 0.08;
                     // V-кильватер: те же рукава, но бегущая волна — шумом вдоль корпуса, не синусом поперёк
                     float wakeArm = abs(lz) - max(-lx, 0.0) * 0.36;
                     float behindF = (1.0 - smoothstep(-0.8, 0.8, lx)) * exp(-max(-lx - 1.0, 0.0) * 0.16);
                     float wakeBand = behindF * (1.0 - smoothstep(0.2, 1.6, abs(wakeArm))) * tk.z;
                     float wakeN = wnoise(vec2(-lx * 0.7 + uTime * 1.3, lz * 1.4));
-                    proj.xy += vec2((wakeN - 0.5) * wakeBand * 0.028) * proj.w;
-                    foam += wakeBand * smoothstep(0.45, 0.80, wakeN) * 0.8;
+                    proj.xy += vec2((wakeN - 0.5) * wakeBand * 0.042) * proj.w;
+                    foam += wakeBand * smoothstep(0.45, 0.80, wakeN) * 1.1;
                     // Пена у носа и бортов: шумовые пятна с порогом, дрейфующие по воде
                     float bowF = smoothstep(1.2, 2.6, lx) * (1.0 - smoothstep(2.6, 3.8, lx)) * (1.0 - smoothstep(1.2, 2.4, abs(lz)));
-                    foam += bowF * tk.z * smoothstep(0.35, 0.75, wnoise(wp.xz * 1.9 + vec2(-uTime * 0.9, uTime * 0.6))) * 0.9;
-                    foam += smoothstep(3.4, 1.7, td) * tk.z * smoothstep(0.40, 0.80, wnoise(wp.xz * 1.5 + vec2(uTime * 0.8, -uTime * 0.5))) * 0.7;
+                    foam += bowF * tk.z * smoothstep(0.35, 0.75, wnoise(wp.xz * 1.9 + vec2(-uTime * 0.9, uTime * 0.6))) * 1.25;
+                    foam += smoothstep(3.4, 1.7, td) * tk.z * smoothstep(0.40, 0.80, wnoise(wp.xz * 1.5 + vec2(uTime * 0.8, -uTime * 0.5))) * 1.0;
                 }
-                foam = clamp(foam * 0.5, 0.0, 0.38); // пена у бортов лёгкая, без светящегося гало
+                foam = clamp(foam * 0.5, 0.0, 0.46); // v79: пены больше, но без светящегося гало // пена у бортов лёгкая, без светящегося гало
                 vec2 rawUv = (proj.w > 0.0) ? proj.xy / max(proj.w, 0.0001) : vec2(-1.0);
                 vec2 ruv = clamp(rawUv, 0.002, 0.998);
                 vec3 refl = texture2D(tReflect, ruv).rgb;
@@ -354,13 +356,13 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 vec3 Rr = normalize(vec3(-V.x, abs(V.y), -V.z));
                 vec3 skyFallback = mix(vec3(0.52, 0.42, 0.32), vec3(0.15, 0.18, 0.28), pow(clamp(Rr.y, 0.0, 1.0), 0.55)); // вечернее небо в отражении
                 refl = mix(skyFallback, refl, edgeF);
-                refl *= clamp(0.84 + waveN * 0.34 + grad.x * 0.30 + grad.y * 0.20 + swellVis * 0.22, 0.45, 1.55); // +swellVis: гребни виртуальной волны светятся, впадины темнеют — блики по склонам волн
+                refl *= clamp(0.84 + waveN * 0.34 + grad.x * 0.30 + grad.y * 0.20 + swellVis * 0.34 + tankLift * 1.2, 0.45, 1.55); // v79: +tankLift — световая реакция на танк // +swellVis: гребни виртуальной волны светятся, впадины темнеют — блики по склонам волн
                 float fres = pow(1.0 - max(V.y, 0.0), 3.0);
                 float reflective = clamp(uBaseRefl + (0.95 - uBaseRefl) * fres, 0.0, 0.95);
                 vec3 deep = vec3(0.030, 0.034, 0.026);
                 float patchN = (wnoise(wp.xz * 0.32 + 4.7) - 0.5) * 2.0; // грязевые пятна тоже шумом, не синусами
                 deep *= 0.86 + 0.20 * patchN; // пятна светлее/темнее: поверхность не монотонная (имя не patch: это ключевое слово GLSL ES 3.0)
-                deep *= 0.88 + 0.26 * waveN + swellVis * 0.12; // рельеф волн виден и там, где отражение слабое
+                deep *= 0.88 + 0.26 * waveN + swellVis * 0.20 + tankLift * 0.6; // рельеф волн виден и там, где отражение слабое
                 float alpha = 0.82;
                 if (uEdgeFade > 0.5 && uEdgeFade < 1.5) {
                     float d = length(vUv - 0.5) * 2.0;
