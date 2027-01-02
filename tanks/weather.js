@@ -145,7 +145,7 @@ const splashPlaneGeo = new THREE.PlaneGeometry(2, 2); splashPlaneGeo.rotateX(-Ma
 const splashRingGeo = new THREE.RingGeometry(0.55, 0.8, 14); splashRingGeo.rotateX(-Math.PI / 2);
 const splashes = [];
 for (let i = 0; i < SPLASH_N; i++) {
-    const mat = new THREE.MeshBasicMaterial({ map: splashTex || undefined, color: 0xd6e6f2, transparent: true, opacity: 0, depthWrite: false });
+    const mat = new THREE.MeshBasicMaterial({ map: splashTex || undefined, color: 0xa8bcc8, transparent: true, opacity: 0, depthWrite: false }); // v99: брызги приглушены — не вспыхивают снегом по полю
     const mesh = new THREE.Mesh(splashTex ? splashPlaneGeo : splashRingGeo, mat);
     mesh.frustumCulled = false;
     mesh.renderOrder = 3;
@@ -177,7 +177,7 @@ function updateSplashes(dt) {
         const k = s.life / s.maxLife;
         const sc = s.size * (0.35 + k * 2.4);
         s.mesh.scale.set(sc, 1, sc);
-        s.mesh.material.opacity = 0.55 * Math.pow(1 - k, 1.25);
+        s.mesh.material.opacity = 0.32 * Math.pow(1 - k, 1.25); // v99
     }
     for (const s of splashes) {
         s.life += dt;
@@ -185,7 +185,7 @@ function updateSplashes(dt) {
         const k = s.life / s.maxLife;
         const sc = s.size * (0.5 + k * 1.7);
         s.mesh.scale.set(sc, 1, sc * (0.75 + (s.size - 0.1) * 0.4));
-        s.mesh.material.opacity = 0.38 * Math.pow(1 - k, 1.4);
+        s.mesh.material.opacity = 0.20 * Math.pow(1 - k, 1.4); // v99
     }
 }
 
@@ -443,7 +443,7 @@ for (let i = 0; i < 44; i++) {
 const puddleSplashes = [];
 for (const pd of puddleData) {
     for (let i = 0; i < 2; i++) {
-        const mat = new THREE.MeshBasicMaterial({ map: splashTex || undefined, color: 0xe4f0f7, transparent: true, opacity: 0, depthWrite: false });
+        const mat = new THREE.MeshBasicMaterial({ map: splashTex || undefined, color: 0xaec2cf, transparent: true, opacity: 0, depthWrite: false }); // v99
         const mesh = new THREE.Mesh(splashTex ? splashPlaneGeo : splashRingGeo, mat);
         mesh.frustumCulled = false;
         mesh.renderOrder = 3;

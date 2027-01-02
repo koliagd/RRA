@@ -72,7 +72,7 @@ const groundGeo = new THREE.PlaneGeometry(ARENA, ARENA, 128, 128);
 groundGeo.rotateX(-Math.PI / 2);
 const posAttr = groundGeo.attributes.position;
 const colors = new Float32Array(posAttr.count * 3);
-const cGrass = new THREE.Color(0x5f9040), cSoil = new THREE.Color(0x77603f), cDryEarth = new THREE.Color(0x8a744e), cDarkMud = new THREE.Color(0x6e563c), tmpC = new THREE.Color(); // v98: трава сочнее, почва темнее и реже
+const cGrass = new THREE.Color(0x548c3a), cSoil = new THREE.Color(0x77603f), cDryEarth = new THREE.Color(0x8a744e), cDarkMud = new THREE.Color(0x6e563c), tmpC = new THREE.Color(); // v99: зелень вершин глубже — даль читается зелёной
 
 for (let i = 0; i < posAttr.count; i++) {
     const vx = posAttr.getX(i), vz = posAttr.getZ(i);
@@ -87,9 +87,9 @@ for (let i = 0; i < posAttr.count; i++) {
     for (let h of hutCoords) nearHut = Math.min(nearHut, Math.hypot(vx - h[0], vz - h[1]));
 
     const soilNoise = 0.5 + fbm(vx * 0.045 + 4.1, vz * 0.045 - 2.7) * 0.95;
-    const soilMix = Math.max(0, Math.min(1, (soilNoise - 0.46) * 1.9)); // v98: сухая почва занимает меньше поля
+    const soilMix = Math.max(0, Math.min(1, (soilNoise - 0.55) * 1.9)); // v99: сухая почва — лишь редкие пятна, почти всё поле зелёное
 
-    tmpC.copy(cGrass).lerp(cSoil, soilMix * 0.5);
+    tmpC.copy(cGrass).lerp(cSoil, soilMix * 0.4); // v99
     if (soilMix > 0.62) tmpC.lerp(cDryEarth, (soilMix - 0.62) * 0.75); // v98: зелень доминирует, сухая земля — лишь редкие пятна
     if (vy < -0.45) tmpC.lerp(cDarkMud, Math.min(0.65, (-0.45 - vy) * 0.55));
     const rpRiver = riverProfile(vx, vz); // v95: трава плавно переходит в грязь у русла и на мокром берегу
@@ -116,12 +116,12 @@ const groundMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
     map: fieldMaps.map,
     bumpMap: fieldMaps.bumpMap,
-    bumpScale: 0.24,
+    bumpScale: 0.12, // v99: зерно bump мельче/тише — меньше сверкающих бликов при движении камеры
     roughnessMap: fieldMaps.roughnessMap,
-    roughness: 0.88, // мокрый грунт блестит в отражениях неба сильнее сухого
+    roughness: 1.0, // v99: мокрый блеск грунта убран — зеркало неба на дальней земле вымывало зелень в кремовый и давало блики-снег
     metalnessMap: fieldMaps.metalnessMap,
-    metalness: 0.2,
-    envMapIntensity: 0.9
+    metalness: 0.08,
+    envMapIntensity: 0.28
 });
 applyAerialPerspective(groundMat);
 const groundMesh = new THREE.Mesh(groundGeo, groundMat);

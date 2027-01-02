@@ -278,7 +278,7 @@ function createPBRMaps(type, c1, c2) {
     return { map, bumpMap, roughnessMap, metalnessMap };
 }
 
-const fieldMaps = createPBRMaps('field', 0x688a42, 0x8c7356); // v98: база поля глубже и зеленее
+const fieldMaps = createPBRMaps('field', 0x5d843c, 0x8c7356); // v99: база поля глубже — мип-даль не уходит в беж
 [fieldMaps.map, fieldMaps.bumpMap, fieldMaps.roughnessMap, fieldMaps.metalnessMap].forEach(t => t.repeat.set(26, 26)); // v95: тайл крупнее — повтор реже бросается в глаза
 const woodMaps = createPBRMaps('wood', 0x8c5e3c, 0x5a3a22);
 const roofMaps = createPBRMaps('roof', 0x5c4033, 0x3e2a20);
