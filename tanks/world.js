@@ -145,9 +145,43 @@ const wt = 2.4, wh = 3.2;
 const mLog = new THREE.MeshStandardMaterial({ map: woodMaps.map, bumpMap: woodMaps.bumpMap, bumpScale: 0.28, color: 0xcdb59e, roughness: 0.72, metalness: 0.02, envMapIntensity: 0.8 }); // мокрое дерево блестит, но без пересвета
 const mRoof = new THREE.MeshStandardMaterial({ map: roofMaps.map, bumpMap: roofMaps.bumpMap, bumpScale: 0.2, color: 0xb8a898, roughnessMap: roofMaps.roughnessMap, roughness: 0.72, metalnessMap: roofMaps.metalnessMap, metalness: 0.5, envMapIntensity: 0.9 }); // мокрая крыша отражает небо
 const mBrick = new THREE.MeshStandardMaterial({ color: 0x4a2620, roughness: 0.9, envMapIntensity: 0.2 });
+// v96: грязь на цоколе (градиент брызг снизу) и притоптанное кольцо у дома
+function makeMudSplashTexture() {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 64;
+    const g = c.getContext('2d');
+    let seed = 99; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    const gr = g.createLinearGradient(0, 64, 0, 0);
+    gr.addColorStop(0, 'rgba(43,34,22,0.95)'); gr.addColorStop(0.45, 'rgba(43,34,22,0.55)'); gr.addColorStop(1, 'rgba(43,36,24,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 64);
+    for (let i = 0; i < 240; i++) {
+        const y = 64 - Math.pow(rnd(), 1.6) * 58;
+        g.fillStyle = 'rgba(40,32,20,' + (0.25 + 0.5 * (y / 64)).toFixed(2) + ')';
+        g.beginPath(); g.arc(rnd() * 128, y, 1 + rnd() * 3.5, 0, Math.PI * 2); g.fill();
+    }
+    return new THREE.CanvasTexture(c);
+}
+function makeMudRingTexture() {
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const g = c.getContext('2d');
+    let seed = 4242; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    const gr = g.createRadialGradient(128, 128, 20, 128, 128, 126);
+    gr.addColorStop(0, 'rgba(52,42,28,0)');
+    gr.addColorStop(0.45, 'rgba(52,42,28,0.5)');
+    gr.addColorStop(0.78, 'rgba(46,38,26,0.45)');
+    gr.addColorStop(1, 'rgba(46,38,26,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 500; i++) {
+        const a = rnd() * Math.PI * 2, rr = 55 + rnd() * 68;
+        g.fillStyle = 'rgba(42,34,22,' + (0.15 + rnd() * 0.4).toFixed(2) + ')';
+        g.beginPath(); g.arc(128 + Math.cos(a) * rr, 128 + Math.sin(a) * rr, 1 + rnd() * 4, 0, Math.PI * 2); g.fill();
+    }
+    return new THREE.CanvasTexture(c);
+}
+const mMudBand = new THREE.MeshStandardMaterial({ map: makeMudSplashTexture(), transparent: true, roughness: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+const mMudRing = new THREE.MeshStandardMaterial({ map: makeMudRingTexture(), transparent: true, roughness: 1.0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 const mWindow = new THREE.MeshStandardMaterial({ color: 0x2e2419, emissive: 0xff9a3d, emissiveIntensity: 0.85, roughness: 0.18, metalness: 0.0, envMapIntensity: 0.7 }); // вечер: в окнах тёплый свет
 const mFrame = new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.8, envMapIntensity: 0.6 });
-[mLog, mRoof, mBrick, mWindow, mFrame].forEach(applyAerialPerspective);
+[mLog, mRoof, mBrick, mWindow, mFrame, mMudBand, mMudRing].forEach(applyAerialPerspective);
 
 function addHut(x, z, w, h, d, rotY = 0) {
     const group = new THREE.Group();
@@ -165,6 +199,9 @@ function addHut(x, z, w, h, d, rotY = 0) {
     };
 
     mk(new THREE.BoxGeometry(w + 0.25, 0.65, d + 0.25), mBrick, 0, 0.22, 0);
+    const mudBand = mk(new THREE.BoxGeometry(w + 0.32, 0.42, d + 0.32), mMudBand, 0, 0.14, 0); mudBand.castShadow = false; // v96: грязь/брызги на низе фундамента
+    const mudRing = new THREE.Mesh(new THREE.PlaneGeometry(w + 2.4, d + 2.4), mMudRing); // v96: притоптанная грязь у цоколя
+    mudRing.rotation.x = -Math.PI / 2; mudRing.position.set(0, 0.13, 0); mudRing.receiveShadow = true; mudRing.renderOrder = 1; group.add(mudRing);
 
     const wallH = h * 0.62;
     mk(new THREE.BoxGeometry(w, wallH, d), mLog, 0, 0.45 + wallH / 2, 0);

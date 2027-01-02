@@ -85,7 +85,7 @@ function buildProceduralTank(tank) {
     const mArmor = new THREE.MeshPhysicalMaterial({
         map: armorMaps.map,
         bumpMap: armorMaps.bumpMap, bumpScale: 0.09,
-        roughnessMap: armorMaps.roughnessMap, roughness: 0.9, // v95: мягче краска — шире блик, меньше «пластик»
+        roughnessMap: armorMaps.roughnessMap, roughness: 0.95, // v96: краска матовее (v95 — шире блик)
         metalnessMap: armorMaps.metalnessMap, metalness: 0.48,
         clearcoat: 0.3, clearcoatRoughness: 0.38, // широкий мягкий слой лака поверх краски
         envMapIntensity: 0.85
