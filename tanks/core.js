@@ -189,7 +189,7 @@ scene.add(hemiLight);
 const ambLight = new THREE.AmbientLight(0xc4cfc8, 0.20); // v98: голубой вуали меньше — зелень не умывается в оливку
 scene.add(ambLight);
 
-const dirLight = new THREE.DirectionalLight(0xffb36b, 1.15); // низкое закатное солнце: тёплый свет, длинные тени
+const dirLight = new THREE.DirectionalLight(0xffc07f, 1.15); // v100: солнце чуть менее оранжевое — зелень не уходит в жёлтое
 dirLight.position.copy(sunDir).multiplyScalar(115);
 dirLight.castShadow = true;
 dirLight.shadow.mapSize.set((window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ? 2048 : 4096, (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ? 2048 : 4096); // v90: десктоп-тени 4096 — резче длинные закатные тени; мобильные 2048

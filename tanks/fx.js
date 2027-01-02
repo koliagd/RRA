@@ -49,7 +49,7 @@ function makeShellMesh() {
 function spawnParticles(pos, col, n, spd) {
     const m = new THREE.SpriteMaterial({ map: glowTex, color: col, transparent: true, depthWrite: false }); // v90: круглые мягкие искры вместо кубиков
     for (let i = 0; i < n; i++) {
-        const mesh = new THREE.Sprite(m); mesh.scale.setScalar(0.5); mesh.position.copy(pos); scene.add(mesh);
+        const mesh = new THREE.Sprite(m); mesh.scale.setScalar(0.32); mesh.position.copy(pos); scene.add(mesh); // v100: искры мельче — не круглые шарики
         particles.push({ mesh, vel: new THREE.Vector3((Math.random()-.5)*spd*2, Math.random()*spd+2, (Math.random()-.5)*spd*2), life: 0.45 + Math.random()*0.4 });
     }
 }
@@ -74,8 +74,8 @@ function makeMuzzleTexture() { // звезда пламени: яркое ядр
     const c = document.createElement('canvas'); c.width = c.height = 128;
     const g = c.getContext('2d');
     const grad = g.createRadialGradient(64, 64, 2, 64, 64, 60);
-    grad.addColorStop(0, 'rgba(255,255,255,1)'); grad.addColorStop(.35, 'rgba(255,230,170,.9)');
-    grad.addColorStop(.7, 'rgba(255,160,60,.35)'); grad.addColorStop(1, 'rgba(255,120,40,0)');
+    grad.addColorStop(0, 'rgba(255,255,255,1)'); grad.addColorStop(.35, 'rgba(255,230,170,.5)'); // v100: круглый градиент вспышки слабее — держат форму языки-звёзды
+    grad.addColorStop(.7, 'rgba(255,160,60,.15)'); grad.addColorStop(1, 'rgba(255,120,40,0)');
     g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
     g.globalCompositeOperation = 'lighter';
     for (let i = 0; i < 7; i++) {
@@ -200,8 +200,8 @@ function updateMuzzleCones(dt) {
     }
 }
 function spawnMuzzleFlash(pos, dir) {
-    spawnFxSprite(pos, { map: muzzleTex, color: new THREE.Color(0xffc46b).multiplyScalar(2.2), size: 2.2 + Math.random() * 0.9, life: 0.07, opacity: 1, vel: dir.clone().multiplyScalar(2), rotation: Math.random() * Math.PI * 2 });
-    spawnFxSprite(pos, { color: new THREE.Color(0xffffff).multiplyScalar(2.2), size: 0.8, life: 0.05, opacity: 0.95 });
+    spawnFxSprite(pos, { map: muzzleTex, color: new THREE.Color(0xffc46b).multiplyScalar(1.7), size: 2.0 + Math.random() * 0.8, life: 0.07, opacity: 1, vel: dir.clone().multiplyScalar(2), rotation: Math.random() * Math.PI * 2 }); // v100
+    spawnFxSprite(pos, { color: new THREE.Color(0xffffff).multiplyScalar(1.8), size: 0.55, life: 0.05, opacity: 0.85 }); // v100
     spawnMuzzleCone(pos, dir);
     const smokePos = pos.clone().addScaledVector(dir, 0.7); smokePos.y += 0.2;
     spawnFxSprite(smokePos, { map: noiseTex || undefined, color: 0xcfc8bb, size: 0.8, life: 0.5, opacity: 0.24, additive: false, grow: 1.7, vel: dir.clone().multiplyScalar(2.2).add(new THREE.Vector3(0, 1, 0)) });

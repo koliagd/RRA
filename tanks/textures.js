@@ -219,7 +219,7 @@ function createPBRMaps(type, c1, c2) {
         let seed = 1337;
         const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 
-        const baseColors = ['rgba(94, 110, 52, 0.26)', 'rgba(80, 102, 48, 0.24)', 'rgba(108, 104, 64, 0.18)', 'rgba(72, 94, 44, 0.24)']; // v98: пятна поля зелёные (были песочные — поле выглядело сухим жёлтым)
+        const baseColors = ['rgba(94, 110, 52, 0.26)', 'rgba(80, 102, 48, 0.24)', 'rgba(96, 102, 58, 0.15)', 'rgba(72, 94, 44, 0.24)']; // v98: пятна поля зелёные (были песочные — поле выглядело сухим жёлтым)
         for (let i = 0; i < 500; i++) {
             const cx = rand() * size, cy = rand() * size, rad = 14 + rand() * 34;
             const ry = rad * (0.6 + rand() * 0.5), rot = rand() * Math.PI;
@@ -239,7 +239,7 @@ function createPBRMaps(type, c1, c2) {
             }
         }
 
-        const bladePalette = ['#4f7d34', '#668f3e', '#557f36', '#40682a', '#779c48', '#59783a']; // v98: травинки текстуры поля без жёлто-оливковых тонов
+        const bladePalette = ['rgba(71, 116, 58, 0.50)', 'rgba(89, 130, 62, 0.50)', 'rgba(76, 122, 52, 0.50)', 'rgba(58, 102, 44, 0.50)', 'rgba(93, 129, 64, 0.46)', 'rgba(80, 111, 56, 0.50)']; // v100: штрихи холоднее и полупрозрачны — поле без волнистых жёлто-зелёных борозд
         for (let i = 0; i < 9500; i++) {
             const x = rand() * size;
             const y = rand() * size;

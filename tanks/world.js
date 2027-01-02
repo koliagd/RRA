@@ -72,7 +72,7 @@ const groundGeo = new THREE.PlaneGeometry(ARENA, ARENA, 128, 128);
 groundGeo.rotateX(-Math.PI / 2);
 const posAttr = groundGeo.attributes.position;
 const colors = new Float32Array(posAttr.count * 3);
-const cGrass = new THREE.Color(0x548c3a), cSoil = new THREE.Color(0x77603f), cDryEarth = new THREE.Color(0x8a744e), cDarkMud = new THREE.Color(0x6e563c), tmpC = new THREE.Color(); // v99: зелень вершин глубже — даль читается зелёной
+const cGrass = new THREE.Color(0x4f8a3a), cSoil = new THREE.Color(0x77603f), cDryEarth = new THREE.Color(0x8a744e), cDarkMud = new THREE.Color(0x6e563c), tmpC = new THREE.Color(); // v100: зелень чуть холоднее — на закате меньше желтизны
 
 for (let i = 0; i < posAttr.count; i++) {
     const vx = posAttr.getX(i), vz = posAttr.getZ(i);
@@ -116,12 +116,12 @@ const groundMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
     map: fieldMaps.map,
     bumpMap: fieldMaps.bumpMap,
-    bumpScale: 0.12, // v99: зерно bump мельче/тише — меньше сверкающих бликов при движении камеры
+    bumpScale: 0.04, // v100: bump земли почти выключен — его зерно на закате давало блики-шары «снега» по всему полю
     roughnessMap: fieldMaps.roughnessMap,
     roughness: 1.0, // v99: мокрый блеск грунта убран — зеркало неба на дальней земле вымывало зелень в кремовый и давало блики-снег
     metalnessMap: fieldMaps.metalnessMap,
     metalness: 0.08,
-    envMapIntensity: 0.28
+    envMapIntensity: 0.18 // v100: отражения неба на земле ещё тише
 });
 applyAerialPerspective(groundMat);
 const groundMesh = new THREE.Mesh(groundGeo, groundMat);
