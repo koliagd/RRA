@@ -94,9 +94,7 @@ function animate(now) {
     // Прицел другим методом: виртуальная ось обзора (yaw/pitch камеры) — луч из позиции камеры
     // по направлению взгляда. Он не зависит от ствола (нет обратной связи, камера в снайпере
     // больше не улетает вверх) и одинаково работает в обычном и снайперском режимах.
-    const vp = cameraRig.viewYawPitch();
-    const cpA = Math.cos(vp.pitch);
-    _aimDir.set(Math.sin(vp.yaw) * cpA, -Math.sin(vp.pitch), Math.cos(vp.yaw) * cpA);
+    camera.getWorldDirection(_aimDir); // v87: луч — реальный forward сглаженной камеры (визуальный центр экрана), а не rig yaw/pitch: при повороте/езде smoothed-камера отстаёт от rig, и rig-луч уезжал с прицела на метры (захват не брался при визуально точном прицеле)
     ray.set(camera.position, _aimDir);
     const hits = ray.intersectObjects([...enemies.filter(e => e.alive).map(e => e.hull), ...blocks.map(b => b.mesh), ...colliders], true);
     const hit = hits.find(h => h.distance > 3);
@@ -122,7 +120,7 @@ function animate(now) {
         const dx = e.pos.x - (camera.position.x + _aimDir.x * along);
         const dy = (e.pos.y + 0.9) - (camera.position.y + _aimDir.y * along);
         const dz = e.pos.z - (camera.position.z + _aimDir.z * along);
-        if (dx*dx + dy*dy + dz*dz < 5.29) { lockTank = e; break; } // радиус 2.3 м от оси луча
+        if (dx*dx + dy*dy + dz*dz < 7.84) { lockTank = e; break; } // v87: радиус 2.8 м от оси луча (был 2.3)
     }
     reticleLockTank = lockTank;
     reticleEl.classList.toggle('lock', !!lockTank);
