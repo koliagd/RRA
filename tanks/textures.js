@@ -219,22 +219,24 @@ function createPBRMaps(type, c1, c2) {
         let seed = 1337;
         const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 
-        const baseColors = ['rgba(118, 98, 70, 0.34)', 'rgba(96, 118, 56, 0.32)', 'rgba(136, 114, 82, 0.28)', 'rgba(82, 102, 46, 0.3)'];
+        const baseColors = ['rgba(118, 98, 70, 0.26)', 'rgba(96, 118, 56, 0.24)', 'rgba(136, 114, 82, 0.22)', 'rgba(82, 102, 46, 0.23)']; // v95: контраст пятен ниже — тайлинг менее заметен
         for (let i = 0; i < 500; i++) {
             const cx = rand() * size, cy = rand() * size, rad = 14 + rand() * 34;
+            const ry = rad * (0.6 + rand() * 0.5), rot = rand() * Math.PI;
             a.fillStyle = baseColors[i % baseColors.length];
-            a.beginPath();
-            a.ellipse(cx, cy, rad, rad * (0.6 + rand() * 0.5), rand() * Math.PI, 0, Math.PI * 2);
-            a.fill();
+            for (const ox of [-size, 0, size]) for (const oy of [-size, 0, size]) { // v95: бесшовно — пятна достраиваются через край тайла
+                a.beginPath(); a.ellipse(cx + ox, cy + oy, rad, ry, rot, 0, Math.PI * 2); a.fill();
+            }
         }
 
         for (let i = 0; i < 9000; i++) {
             const gx = rand() * size, gy = rand() * size, gr = 0.8 + rand() * 1.8;
-            a.fillStyle = i % 3 === 0 ? 'rgba(92, 74, 52, 0.42)' : (i % 3 === 1 ? 'rgba(148, 128, 96, 0.36)' : 'rgba(68, 54, 38, 0.4)');
-            a.fillRect(gx, gy, gr, gr);
             const bv = 70 + Math.floor(rand() * 140);
+            a.fillStyle = i % 3 === 0 ? 'rgba(92, 74, 52, 0.42)' : (i % 3 === 1 ? 'rgba(148, 128, 96, 0.36)' : 'rgba(68, 54, 38, 0.4)');
             b.fillStyle = `rgb(${bv},${bv},${bv})`;
-            b.fillRect(gx, gy, gr, gr);
+            for (const ox of [0, gx < 6 ? size : (gx > size - 6 ? -size : 0)]) for (const oy of [0, gy < 6 ? size : (gy > size - 6 ? -size : 0)]) { // v95: зерно тоже через край
+                a.fillRect(gx + ox, gy + oy, gr, gr); b.fillRect(gx + ox, gy + oy, gr, gr);
+            }
         }
 
         const bladePalette = ['#5e7d38', '#739144', '#869e4e', '#4d692c', '#9aa656', '#7d7846'];
@@ -248,7 +250,6 @@ function createPBRMaps(type, c1, c2) {
 
             for (let ox of [0, x < 14 ? size : (x > size - 14 ? -size : 0)]) {
                 for (let oy of [0, y < 14 ? size : (y > size - 14 ? -size : 0)]) {
-                    if (ox !== 0 && oy !== 0) continue;
                     const px = x + ox, py = y + oy;
 
                     a.strokeStyle = col;
@@ -278,7 +279,7 @@ function createPBRMaps(type, c1, c2) {
 }
 
 const fieldMaps = createPBRMaps('field', 0x7a8a4c, 0x8c7356);
-[fieldMaps.map, fieldMaps.bumpMap, fieldMaps.roughnessMap, fieldMaps.metalnessMap].forEach(t => t.repeat.set(34, 34));
+[fieldMaps.map, fieldMaps.bumpMap, fieldMaps.roughnessMap, fieldMaps.metalnessMap].forEach(t => t.repeat.set(26, 26)); // v95: тайл крупнее — повтор реже бросается в глаза
 const woodMaps = createPBRMaps('wood', 0x8c5e3c, 0x5a3a22);
 const roofMaps = createPBRMaps('roof', 0x5c4033, 0x3e2a20);
 [roofMaps.map, roofMaps.bumpMap, roofMaps.roughnessMap, roofMaps.metalnessMap].forEach(t => t.repeat.set(2.5, 2));

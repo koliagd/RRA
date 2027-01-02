@@ -92,6 +92,10 @@ for (let i = 0; i < posAttr.count; i++) {
     tmpC.copy(cGrass).lerp(cSoil, soilMix * 0.85);
     if (soilMix > 0.5) tmpC.lerp(cDryEarth, (soilMix - 0.5) * 0.9);
     if (vy < -0.45) tmpC.lerp(cDarkMud, Math.min(0.65, (-0.45 - vy) * 0.55));
+    const rpRiver = riverProfile(vx, vz); // v95: трава плавно переходит в грязь у русла и на мокром берегу
+    if (rpRiver.p > 0) tmpC.lerp(cDarkMud, rpRiver.p * 0.8);
+    const bankWet = Math.max(0, Math.min(1, (13 - rpRiver.d) / 5));
+    if (bankWet > 0) tmpC.lerp(cDarkMud, bankWet * 0.35);
 
     if (nearHut < 10.5) {
         const hBlend = Math.max(0, Math.min(1, (10.5 - nearHut) / 5.5));
