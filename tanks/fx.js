@@ -4,17 +4,28 @@ let shells = [], particles = [];
 // v91: снаряд — вытянутая «пуля»: медная оболочка-оживало, тёмный стальной наконечник, ведущий поясок и раскалённый хвост.
 function shellProfile(points) { return points.map(p => new THREE.Vector2(p[0], p[1])); }
 const shellBodyGeo = new THREE.LatheGeometry(shellProfile([
-    [0, -0.46], [0.104, -0.46], [0.134, -0.405], [0.150, -0.285], [0.153, -0.02], [0.149, 0.155], [0.133, 0.235], [0, 0.235]
+    [0, -0.46], [0.082, -0.46], [0.108, -0.405], [0.132, -0.315], [0.146, -0.20], [0.152, -0.02], [0.150, 0.14], [0.134, 0.235], [0, 0.235] // v92: длинный boat-tail к хвосту
 ]), 20);
 shellBodyGeo.rotateX(Math.PI / 2); // ось профиля Y -> нос по +Z
 const shellTipGeo = new THREE.LatheGeometry(shellProfile([
-    [0, 0.232], [0.136, 0.232], [0.129, 0.300], [0.104, 0.378], [0.064, 0.444], [0, 0.474]
+    [0, 0.232], [0.137, 0.232], [0.130, 0.315], [0.105, 0.398], [0.062, 0.472], [0, 0.505] // v92: наконечник длиннее и острее
 ]), 20);
 shellTipGeo.rotateX(Math.PI / 2);
-const shellBandGeo = new THREE.CylinderGeometry(0.159, 0.159, 0.105, 20);
+const shellBandGeo = new THREE.CylinderGeometry(0.160, 0.160, 0.17, 20); // v92: ведущий поясок шире
 shellBandGeo.rotateX(Math.PI / 2);
-const shellPlugGeo = new THREE.CylinderGeometry(0.078, 0.078, 0.04, 16);
+const shellPlugGeo = new THREE.CylinderGeometry(0.062, 0.062, 0.04, 16);
 shellPlugGeo.rotateX(Math.PI / 2);
+const shellGrooveGeoA = new THREE.TorusGeometry(0.151, 0.011, 8, 24); // v92: канавки на корпусе (кольца вокруг оси полёта)
+const shellGrooveGeoB = new THREE.TorusGeometry(0.146, 0.010, 8, 24);
+const shellGrooveMat = new THREE.MeshStandardMaterial({ color: 0x2e241b, metalness: 0.6, roughness: 0.55, emissive: 0xff5a17, emissiveIntensity: 0.08 });
+const shellTracerGeo = new THREE.PlaneGeometry(1, 1);
+shellTracerGeo.translate(0, -0.5, 0); shellTracerGeo.rotateX(Math.PI / 2); // v92: голова трассера в начале координат, хвост тянется в -Z; ширина по X, нормаль по Y
+const shellTracerBaseMat = new THREE.ShaderMaterial({
+    uniforms: { uOpacity: { value: 0.85 } },
+    vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform float uOpacity; varying vec3 vP; void main(){ float t = clamp(-vP.z, 0.0, 1.0); float across = 1.0 - abs(vP.x) * 2.0; float a = uOpacity * pow(1.0 - t, 1.55) * smoothstep(0.0, 0.4, across); vec3 col = mix(vec3(1.0, 0.84, 0.52), vec3(1.0, 0.42, 0.10), smoothstep(0.0, 0.5, t)); gl_FragColor = vec4(col * a, a); }',
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending
+});
 const shellMat = new THREE.MeshStandardMaterial({ color: 0xc47b3a, metalness: 0.65, roughness: 0.34, emissive: 0xff5a17, emissiveIntensity: 0.38, envMapIntensity: 0.9 });
 const shellTipMat = new THREE.MeshStandardMaterial({ color: 0x51473c, metalness: 0.85, roughness: 0.36, emissive: 0xff6a22, emissiveIntensity: 0.18, envMapIntensity: 0.8 });
 const shellBandMat = new THREE.MeshStandardMaterial({ color: 0xe0aa4e, metalness: 0.9, roughness: 0.25, emissive: 0xff7b24, emissiveIntensity: 0.25, envMapIntensity: 1.0 });
@@ -23,9 +34,15 @@ function makeShellMesh() {
     const g = new THREE.Group();
     g.add(new THREE.Mesh(shellBodyGeo, shellMat));
     g.add(new THREE.Mesh(shellTipGeo, shellTipMat));
-    const band = new THREE.Mesh(shellBandGeo, shellBandMat); band.position.z = -0.315; g.add(band);
+    const grooveA = new THREE.Mesh(shellGrooveGeoA, shellGrooveMat); grooveA.position.z = 0.02; g.add(grooveA);
+    const grooveB = new THREE.Mesh(shellGrooveGeoB, shellGrooveMat); grooveB.position.z = 0.16; g.add(grooveB);
+    const band = new THREE.Mesh(shellBandGeo, shellBandMat); band.position.z = -0.24; g.add(band);
     const plug = new THREE.Mesh(shellPlugGeo, shellPlugMat); plug.position.z = -0.465; g.add(plug);
-    g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    const tracerMat = shellTracerBaseMat.clone(); // v92: свой материал на снаряд (яркость по скорости/зажиганию)
+    const tracer = new THREE.Mesh(shellTracerGeo, tracerMat);
+    tracer.position.z = -0.47; tracer.scale.set(0.16, 1, 0.01); tracer.visible = false; tracer.renderOrder = 6; g.add(tracer);
+    g.traverse(o => { if (o.isMesh && o !== tracer) o.castShadow = true; });
+    g.userData.tracer = tracer; g.userData.tracerMat = tracerMat;
     return g;
 }
 
