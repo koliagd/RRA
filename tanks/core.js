@@ -85,7 +85,7 @@ const skyMat = new THREE.ShaderMaterial({
             vec3 skyCol = (rayleigh + mie + vec3(1.0, 0.92, 0.78) * (sunDisk + sunGlow)) * (uSunIntensity * 0.11);
 
             float horizonMix = exp(-abs(y) * 9.5);
-            skyCol = mix(skyCol, uHorizonColor * (1.0 + max(0.0, cosTheta) * 0.22), horizonMix * 0.72);
+            skyCol = mix(skyCol, uHorizonColor * (1.0 + max(0.0, cosTheta) * 0.22), horizonMix * 0.82); // v95: горизонт сильнее уходит в цвет дымки
             if (y < 0.0) {
                 skyCol = mix(uHorizonColor, uGroundColor, smoothstep(0.0, -0.25, y));
             }
@@ -101,22 +101,27 @@ scene.add(skyDome);
 
 // Процедурная Equirectangular-текстура неба для PBR-отражений
 const envCanvas = document.createElement('canvas');
-envCanvas.width = 256; envCanvas.height = 128;
+envCanvas.width = 512; envCanvas.height = 256; // v95: глаже PMREM-размытие
 const eCtx = envCanvas.getContext('2d');
-const eGrad = eCtx.createLinearGradient(0, 0, 0, 128);
-eGrad.addColorStop(0.0, '#4a85c5');
-eGrad.addColorStop(0.45, '#b8d7f0');
-eGrad.addColorStop(0.5, '#e8eff5');
-eGrad.addColorStop(0.55, '#8c9c6c');
-eGrad.addColorStop(1.0, '#5a6644');
+const eGrad = eCtx.createLinearGradient(0, 0, 0, 256); // v95: окружение под закат (было дневное синее) — отражения PBR в тон сцены
+eGrad.addColorStop(0.0, '#4b5b8f');
+eGrad.addColorStop(0.42, '#9a7f7d');
+eGrad.addColorStop(0.5, '#e9b183');
+eGrad.addColorStop(0.54, '#7a6a52');
+eGrad.addColorStop(1.0, '#3d4433');
 eCtx.fillStyle = eGrad;
-eCtx.fillRect(0, 0, 256, 128);
-const sunGrad = eCtx.createRadialGradient(168, 36, 2, 168, 36, 36);
-sunGrad.addColorStop(0, 'rgba(255, 250, 230, 1)');
-sunGrad.addColorStop(0.3, 'rgba(255, 240, 200, 0.5)');
-sunGrad.addColorStop(1, 'rgba(255, 240, 200, 0)');
+eCtx.fillRect(0, 0, 512, 256);
+const sunGlowWide = eCtx.createRadialGradient(296, 96, 8, 296, 96, 170);
+sunGlowWide.addColorStop(0, 'rgba(255, 190, 120, 0.5)');
+sunGlowWide.addColorStop(1, 'rgba(255, 190, 120, 0)');
+eCtx.fillStyle = sunGlowWide;
+eCtx.fillRect(0, 0, 512, 256);
+const sunGrad = eCtx.createRadialGradient(296, 96, 2, 296, 96, 72);
+sunGrad.addColorStop(0, 'rgba(255, 240, 205, 1)');
+sunGrad.addColorStop(0.35, 'rgba(255, 205, 140, 0.55)');
+sunGrad.addColorStop(1, 'rgba(255, 190, 120, 0)');
 eCtx.fillStyle = sunGrad;
-eCtx.fillRect(0, 0, 256, 128);
+eCtx.fillRect(0, 0, 512, 256);
 
 const envTex = new THREE.CanvasTexture(envCanvas);
 envTex.mapping = THREE.EquirectangularReflectionMapping;
@@ -125,14 +130,14 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromEquirectangular(envTex).texture;
 envTex.dispose();
 
-scene.fog = new THREE.FogExp2(0x8a7a66, 0.0042); // вечерняя тёплая дымка
+scene.fog = new THREE.FogExp2(0x8a7a66, 0.0045); // v95: вечерняя тёплая дымка чуть плотнее (горизонт мягче)
 
 // --- ИНЪЕКЦИЯ АТМОСФЕРНОГО РАССЕЯНИЯ ВДАЛИ (AERIAL PERSPECTIVE) ---
 function applyAerialPerspective(mat) {
     mat.onBeforeCompile = shader => {
         shader.uniforms.uSunDir = skyUniforms.uSunDir;
         shader.uniforms.uAerialFogColor = { value: new THREE.Color(0x8a7a66) };
-        shader.uniforms.uAerialDensity = { value: 0.0042 };
+        shader.uniforms.uAerialDensity = { value: 0.0045 }; // v95: в тон туману сцены
         shader.vertexShader = shader.vertexShader
             .replace('#include <common>', '#include <common>\nvarying vec3 vAerialWorldPos;')
             .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAerialWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');

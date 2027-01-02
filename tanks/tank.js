@@ -85,16 +85,16 @@ function buildProceduralTank(tank) {
     const mArmor = new THREE.MeshPhysicalMaterial({
         map: armorMaps.map,
         bumpMap: armorMaps.bumpMap, bumpScale: 0.09,
-        roughnessMap: armorMaps.roughnessMap, roughness: 0.85,
-        metalnessMap: armorMaps.metalnessMap, metalness: 0.55,
-        clearcoat: 0.12, clearcoatRoughness: 0.55,
-        envMapIntensity: 0.55
+        roughnessMap: armorMaps.roughnessMap, roughness: 0.9, // v95: мягче краска — шире блик, меньше «пластик»
+        metalnessMap: armorMaps.metalnessMap, metalness: 0.48,
+        clearcoat: 0.3, clearcoatRoughness: 0.38, // широкий мягкий слой лака поверх краски
+        envMapIntensity: 0.85
     });
-    const mAccent = new THREE.MeshPhysicalMaterial({ color: tank.accent, bumpMap: armorMaps.bumpMap, bumpScale: 0.06, roughness: 0.68, metalness: 0.25, clearcoat: 0.1, clearcoatRoughness: 0.6, envMapIntensity: 0.45 });
+    const mAccent = new THREE.MeshPhysicalMaterial({ color: tank.accent, bumpMap: armorMaps.bumpMap, bumpScale: 0.06, roughness: 0.72, metalness: 0.25, clearcoat: 0.22, clearcoatRoughness: 0.45, envMapIntensity: 0.7 }); // v95
     const mMudParts = new THREE.MeshPhysicalMaterial({ color: 0x3d2f21, bumpMap: armorMaps.bumpMap, bumpScale: 0.08, roughness: 0.95, metalness: 0.05, envMapIntensity: 0.5 });
     const mSteel = new THREE.MeshPhysicalMaterial({ color: 0x3a4046, roughness: 0.52, metalness: 0.65, envMapIntensity: 0.5 });
     const mDarkSteel = new THREE.MeshPhysicalMaterial({ color: 0x2e3438, roughness: 0.55, metalness: 0.7, envMapIntensity: 0.5 });
-    const mBarrel = new THREE.MeshPhysicalMaterial({ color: tank.accent, bumpMap: armorMaps.bumpMap, bumpScale: 0.05, roughness: 0.55, metalness: 0.35, clearcoat: 0.1, clearcoatRoughness: 0.6, envMapIntensity: 0.35 }); // ствол — в цвет корпуса, без хромовых бликов
+    const mBarrel = new THREE.MeshPhysicalMaterial({ color: tank.accent, bumpMap: armorMaps.bumpMap, bumpScale: 0.05, roughness: 0.6, metalness: 0.35, clearcoat: 0.2, clearcoatRoughness: 0.5, envMapIntensity: 0.55 }); // ствол — в цвет корпуса, без хромовых бликов (v95 мягче)
     const mTrack = new THREE.MeshPhysicalMaterial({
         map: trackMaps.map, bumpMap: trackMaps.bumpMap, bumpScale: 0.05,
         roughnessMap: trackMaps.roughnessMap, roughness: 0.85,

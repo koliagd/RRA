@@ -11,10 +11,10 @@ const QUALITY_ORDER = ['ultra', 'high', 'balanced', 'performance'];
 const QUALITY_RU = { ultra: 'Ультра', high: 'Высокое', balanced: 'Сбаланс.', performance: 'Быстро' };
 function qualitySpec(name) {
     return {
-        ultra:       { pr: 2,    ss: 1.3,  levels: 4, strength: 0.55, taps: 12, motion: 1.0 },
-        high:        { pr: 1.5,  ss: 1.15, levels: 3, strength: 0.5,  taps: 10, motion: 0.9 },
-        balanced:    { pr: 1.25, ss: 1.0,  levels: 3, strength: 0.45, taps: 8,  motion: 0.8 },
-        performance: { pr: 1,    ss: 0.85, levels: 2, strength: 0.4,  taps: 6,  motion: 0.6 }
+        ultra:       { pr: 2,    ss: 1.3,  levels: 4, strength: 0.32, taps: 12, motion: 1.0 }, // v95: bloom сдержаннее
+        high:        { pr: 1.5,  ss: 1.15, levels: 3, strength: 0.28, taps: 10, motion: 0.9 },
+        balanced:    { pr: 1.25, ss: 1.0,  levels: 3, strength: 0.25, taps: 8,  motion: 0.8 },
+        performance: { pr: 1,    ss: 0.85, levels: 2, strength: 0.22, taps: 6,  motion: 0.6 }
     }[name] || { pr: 1.25, ss: 1.0, levels: 3, strength: 0.45, taps: 8, motion: 0.8 };
 }
 const FX = { bloom: true, motion: true, quality: 'auto', level: null };
@@ -44,7 +44,7 @@ function fsMaterial(uniforms, fragmentShader) {
 
 const brightMat = fsMaterial({
     tInput: { value: null },
-    uThreshold: { value: HDR_OK ? 1.15 : 0.75 },
+    uThreshold: { value: HDR_OK ? 1.3 : 0.85 }, // v95: светятся только самые яркие (солнце, вспышки)
     uKnee: { value: HDR_OK ? 0.35 : 0.22 }
 }, `
     uniform sampler2D tInput;
@@ -113,7 +113,7 @@ const finalMat = fsMaterial({
     uInvProj: { value: new THREE.Matrix4() },
     uInvView: { value: new THREE.Matrix4() },
     uResolution: { value: new THREE.Vector2(2, 2) },
-    uBloomStrength: { value: 0.5 },
+    uBloomStrength: { value: 0.28 }, // v95
     uMotionStrength: { value: 0.9 },
     uTaps: { value: 10 },
     uHDR: { value: HDR_OK ? 1 : 0 },

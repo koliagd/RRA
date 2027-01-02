@@ -366,7 +366,7 @@ function makeTrackRibbonMesh() {
     for (let i = 0; i < trackRibbonMax - 1; i++) { const a = 2 * i, b = a + 1, c = a + 2, d = a + 3; idx.push(a, b, c, b, d, c); }
     geo.setIndex(idx); geo.setDrawRange(0, 0);
     const mat = new THREE.ShaderMaterial({ uniforms: { uTime: { value: 0 } }, vertexShader: trackRibbonVert, fragmentShader: trackRibbonFrag, transparent: true, depthWrite: false, side: THREE.DoubleSide });
-    const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 1; scene.add(mesh);
+    const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 2; scene.add(mesh); // v95: ленты поверх контактных теней
     const rec = { mesh, points: [], acc: 0, dist: 0, side: 0 };
     mesh.userData.ribbon = rec; trackPatches.push(mesh);
     return rec;
@@ -403,15 +403,46 @@ function appendTrackPoint(rec, t, side) {
     while (rec.points.length && trackTime - rec.points[0].birth > trackRibbonLife) rec.points.shift();
     rebuildTrackRibbon(rec);
 }
+// v95: мягкие контактные тени — эллипс-пятно под домами (статика) и под каждым танком (следит за ним)
+const blobShadowTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d');
+    const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+    gr.addColorStop(0, 'rgba(0,0,0,0.55)');
+    gr.addColorStop(0.55, 'rgba(0,0,0,0.32)');
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(c);
+})();
+const blobShadowGeo = new THREE.PlaneGeometry(1, 1); blobShadowGeo.rotateX(-Math.PI / 2);
+function makeBlobShadow(op) {
+    const m = new THREE.Mesh(blobShadowGeo, new THREE.MeshBasicMaterial({ map: blobShadowTex, transparent: true, opacity: op, depthWrite: false }));
+    m.renderOrder = 1; m.frustumCulled = false;
+    return m;
+}
+for (const o of obstacles) { // под избушками
+    const b = makeBlobShadow(0.3);
+    b.position.set(o.x, getGroundY(o.x, o.z) + 0.03, o.z);
+    b.scale.set(o.hw * 3.0, 1, o.hd * 3.0);
+    scene.add(b);
+}
 function updateTracks(dt) {
     if (typeof allTanks !== 'undefined') {
         for (const t of allTanks) {
-            if (!t.alive || !t.pos) { if (t._trackRibbons) for (const r of t._trackRibbons) { r.points.length = 0; r.mesh.geometry.setDrawRange(0, 0); } continue; }
+            if (!t.alive || !t.pos) { if (t._trackRibbons) for (const r of t._trackRibbons) { r.points.length = 0; r.mesh.geometry.setDrawRange(0, 0); } if (t._blob) t._blob.visible = false; continue; }
             if (!t._trackRibbons) { t._trackRibbons = [makeTrackRibbonMesh(), makeTrackRibbonMesh()]; t._trackRibbons[0].side = -1; t._trackRibbons[1].side = 1; }
             for (const rec of t._trackRibbons) {
                 rec.acc += (rec.side < 0 ? (t._spdL || 0) : (t._spdR || 0)) * dt;
                 if (Math.abs(rec.acc) >= 0.3) { appendTrackPoint(rec, t, rec.side); rec.acc = 0; }
             }
+            if (!t._blob) { t._blob = makeBlobShadow(0.38); scene.add(t._blob); } // v95: контактная тень танка
+            { const hh = t.hitHalf || { x: 1.4, z: 1.9 }, gyB = getGroundY(t.pos.x, t.pos.z);
+              t._blob.visible = true;
+              t._blob.position.set(t.pos.x, gyB + 0.03, t.pos.z);
+              t._blob.rotation.y = t.yaw;
+              t._blob.scale.set(hh.x * 2.6, 1, hh.z * 2.6);
+              const hAbove = Math.max(0, t.pos.y - gyB - 0.52);
+              t._blob.material.opacity = 0.38 * Math.max(0.25, 1 - hAbove * 0.3); }
             const f2 = new THREE.Vector3(Math.sin(t.yaw), 0, Math.cos(t.yaw));
             const r2 = new THREE.Vector3(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
             const off2 = t.hitHalf ? Math.max(.6, t.hitHalf.x - .35) : .95;
