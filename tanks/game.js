@@ -38,6 +38,7 @@ const _aimDir = new THREE.Vector3(), _aimFar = new THREE.Vector3(), _cone = new 
 var reticleLockTank = null; // танк под прицелом прямо сейчас (выстрел игрока по нему — гарантированный)
 var currentAimPt = null; // точка луча прицела: выстрел игрока сводится точно в неё
 const _h1 = new THREE.Vector3(), _h2 = new THREE.Vector3(), _h3 = new THREE.Vector3(), _h4 = new THREE.Vector3();
+const _shellAim = new THREE.Vector3(); // v91: точка, куда смотрит нос снаряда
 let lastRange = -1, lastRespawnSec = -1;
 
 function animate(now) {
@@ -184,6 +185,7 @@ function animate(now) {
             }
         }
         s.mesh.position.addScaledVector(s.vel, dt);
+        s.mesh.lookAt(_shellAim.copy(s.mesh.position).add(s.vel)); // v91: нос пули строго по скорости — на дуге гравитации и при самонаведении; трейл ниже не тронут
         s.trailT = (s.trailT || 0) - dt;
         if (s.trailT <= 0) {
             s.trailT = 0.016;
