@@ -72,7 +72,7 @@ const groundGeo = new THREE.PlaneGeometry(ARENA, ARENA, 128, 128);
 groundGeo.rotateX(-Math.PI / 2);
 const posAttr = groundGeo.attributes.position;
 const colors = new Float32Array(posAttr.count * 3);
-const cGrass = new THREE.Color(0x7a944c), cSoil = new THREE.Color(0x8c7050), cDryEarth = new THREE.Color(0xa68964), cDarkMud = new THREE.Color(0x6e563c), tmpC = new THREE.Color();
+const cGrass = new THREE.Color(0x5f9040), cSoil = new THREE.Color(0x77603f), cDryEarth = new THREE.Color(0x8a744e), cDarkMud = new THREE.Color(0x6e563c), tmpC = new THREE.Color(); // v98: трава сочнее, почва темнее и реже
 
 for (let i = 0; i < posAttr.count; i++) {
     const vx = posAttr.getX(i), vz = posAttr.getZ(i);
@@ -87,10 +87,10 @@ for (let i = 0; i < posAttr.count; i++) {
     for (let h of hutCoords) nearHut = Math.min(nearHut, Math.hypot(vx - h[0], vz - h[1]));
 
     const soilNoise = 0.5 + fbm(vx * 0.045 + 4.1, vz * 0.045 - 2.7) * 0.95;
-    const soilMix = Math.max(0, Math.min(1, (soilNoise - 0.34) * 2.1));
+    const soilMix = Math.max(0, Math.min(1, (soilNoise - 0.46) * 1.9)); // v98: сухая почва занимает меньше поля
 
-    tmpC.copy(cGrass).lerp(cSoil, soilMix * 0.85);
-    if (soilMix > 0.5) tmpC.lerp(cDryEarth, (soilMix - 0.5) * 0.9);
+    tmpC.copy(cGrass).lerp(cSoil, soilMix * 0.5);
+    if (soilMix > 0.62) tmpC.lerp(cDryEarth, (soilMix - 0.62) * 0.75); // v98: зелень доминирует, сухая земля — лишь редкие пятна
     if (vy < -0.45) tmpC.lerp(cDarkMud, Math.min(0.65, (-0.45 - vy) * 0.55));
     const rpRiver = riverProfile(vx, vz); // v95: трава плавно переходит в грязь у русла и на мокром берегу
     if (rpRiver.p > 0) tmpC.lerp(cDarkMud, rpRiver.p * 0.8);
@@ -112,7 +112,7 @@ groundGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 groundGeo.computeVertexNormals();
 
 const groundMat = new THREE.MeshStandardMaterial({
-    color: 0xcac0aa, // тинт вниз: земля не лаймовая, а мокрый грунт
+    color: 0xe6ead9, // v98: тинт почти белый холодно-зелёный — бежевый красил поле в песок
     vertexColors: true,
     map: fieldMaps.map,
     bumpMap: fieldMaps.bumpMap,
@@ -130,9 +130,11 @@ scene.add(groundMesh);
 colliders.push(groundMesh);
 
 // Деревянный плетень по границе поля
-const mBorder = new THREE.MeshStandardMaterial({ map: woodMaps.map, bumpMap: woodMaps.bumpMap, bumpScale: 0.15, roughness: 0.78, envMapIntensity: 1.0 });
+const borderMap = woodMaps.map.clone(); borderMap.repeat.set(28, 1); borderMap.needsUpdate = true; // v98: вдоль длинного забора текстура не растягивалась в полосы
+const borderBump = woodMaps.bumpMap.clone(); borderBump.repeat.set(28, 1); borderBump.needsUpdate = true;
+const mBorder = new THREE.MeshStandardMaterial({ map: borderMap, bumpMap: borderBump, bumpScale: 0.15, roughness: 0.85, envMapIntensity: 0.5 });
 applyAerialPerspective(mBorder);
-const wt = 2.4, wh = 3.2;
+const wt = 2.4, wh = 2.1; // v98: забор ниже — на горизонте не полоса стены
 [[0, wh/2-.4, -ARENA/2-wt/2, ARENA+wt*2, wh, wt], [0, wh/2-.4, ARENA/2+wt/2, ARENA+wt*2, wh, wt],
  [-ARENA/2-wt/2, wh/2-.4, 0, wt, wh, ARENA], [ARENA/2+wt/2, wh/2-.4, 0, wt, wh, ARENA]]
 .forEach(([x, y, z, w, h, d]) => {
@@ -225,8 +227,8 @@ function addHut(x, z, w, h, d, rotY = 0) {
         return mesh;
     };
 
-    mk(new THREE.BoxGeometry(w + 0.25, 0.65, d + 0.25), mBrick, 0, 0.22, 0);
-    const mudBand = mk(new THREE.BoxGeometry(w + 0.36, 0.5, d + 0.36), mMudBand, 0, 0.12, 0); mudBand.castShadow = false; // v96/v97: грязь/брызги на низе фундамента, шире и ниже
+    mk(new THREE.BoxGeometry(w + 0.25, 0.85, d + 0.25), mBrick, 0, 0.34, 0); // v98: каменный цоколь выше и виден целиком
+    const mudBand = mk(new THREE.BoxGeometry(w + 0.34, 0.34, d + 0.34), mMudBand, 0, 0.02, 0); mudBand.castShadow = false; // v98: грязь только у земли, камень выше неё не закрыт
     const mudRing = new THREE.Mesh(new THREE.PlaneGeometry(w + 2.4, d + 2.4), mMudRing); // v96: притоптанная грязь у цоколя
     mudRing.rotation.x = -Math.PI / 2; mudRing.position.set(0, 0.13, 0); mudRing.receiveShadow = true; mudRing.renderOrder = 1; group.add(mudRing);
 
@@ -305,8 +307,8 @@ hutCoords.forEach(h => addHut(...h));
 
 // Разрушаемые стога сена и деревянные бочки
 let blocks = [];
-const mHay = new THREE.MeshStandardMaterial({ color: 0x8a6a28, bumpMap: fieldMaps.bumpMap, bumpScale: 0.5, roughness: 0.95, envMapIntensity: 0.15 });
-const mBarrel = new THREE.MeshStandardMaterial({ color: 0x6b4510, roughness: 0.6, metalness: 0.25, envMapIntensity: 0.7 });
+const mHay = new THREE.MeshStandardMaterial({ color: 0x6e5a33, bumpMap: fieldMaps.bumpMap, bumpScale: 0.5, roughness: 1.0, envMapIntensity: 0.08 }); // v98: тёмная матовая солома вместо жёлтой пластмассы
+const mBarrel = new THREE.MeshStandardMaterial({ color: 0x5d3d24, roughness: 0.78, metalness: 0.18, envMapIntensity: 0.45 }); // v98: ржавое дерево темнее, без жёлтого блеска
 [mHay, mBarrel].forEach(applyAerialPerspective);
 function spawnBlocks() {
     blocks.forEach(b => scene.remove(b.mesh));

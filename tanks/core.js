@@ -105,7 +105,7 @@ const skyMat = new THREE.ShaderMaterial({
                 float cloudCover = smoothstep(0.56, 0.74, dens);
                 float cloudFade = smoothstep(0.01, 0.1, y) * (1.0 - smoothstep(0.4, 0.75, y) * 0.3);
                 float sunLit = pow(max(dot(dir, normalize(uSunDir)), 0.0), 3.0);
-                vec3 cloudCol = mix(vec3(0.34, 0.31, 0.42), vec3(1.08, 0.8, 0.6), clamp(sunLit * 0.85 + 0.12, 0.0, 1.0));
+                vec3 cloudCol = mix(vec3(0.29, 0.27, 0.38), vec3(1.08, 0.8, 0.6), clamp(sunLit * 0.85 + 0.12, 0.0, 1.0)); // v98: теневые облака глубже — небо не молочное
                 cloudCol += vec3(1.0, 0.75, 0.45) * cloudCover * (1.0 - cloudCover) * 4.0 * sunLit * 0.35;
                 skyCol = mix(skyCol, cloudCol, cloudCover * cloudFade * 0.8);
                 float hazN = skyFbm(vec2((dir.x + dir.z) * 2.6 + uTime * 0.01, y * 26.0)) * 0.5 + 0.5;
@@ -186,7 +186,7 @@ function applyAerialPerspective(mat) {
 const hemiLight = new THREE.HemisphereLight(0x8a93b8, 0x4a4238, 0.55); // вечер: сумеречное небо, тёплая земля
 scene.add(hemiLight);
 
-const ambLight = new THREE.AmbientLight(0xc8d8e4, 0.28);
+const ambLight = new THREE.AmbientLight(0xc4cfc8, 0.20); // v98: голубой вуали меньше — зелень не умывается в оливку
 scene.add(ambLight);
 
 const dirLight = new THREE.DirectionalLight(0xffb36b, 1.15); // низкое закатное солнце: тёплый свет, длинные тени
