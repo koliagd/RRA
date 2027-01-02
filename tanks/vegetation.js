@@ -17,7 +17,7 @@ function vegRnd() {
     const tg = tuftCanvas.getContext('2d');
     {
         let seed = 777; const trnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-        const palette = ['#3a6b2a', '#4c8434', '#27703f', '#386e2e', '#4a8a3c', '#357a3f']; // v98: зелень светлее — пучки больше не слипаются в тёмные точки
+        const palette = ['#2f6b2e', '#3d7d33', '#27703f', '#2e6630', '#3a7d3a', '#2b7040']; // v100: зелень холоднее и глубже — меньше желтизны на закате
         for (let i = 0; i < 36; i++) { // v98: травинок меньше, но шире и выше — силуэт не съедается мип-фильтром на расстоянии
             const x0 = 10 + trnd() * 108, bend = (trnd() - 0.5) * 36, hh = 74 + trnd() * 46, wdt = 3.4 + trnd() * 3.2;
             tg.fillStyle = palette[i % palette.length];
@@ -80,7 +80,7 @@ function vegRnd() {
         pv.set(x, y - 0.03, z);
         m4.compose(pv, q, sc);
         grass.setMatrixAt(placed, m4);
-        col.setHSL(0.31 + vegRnd() * 0.07, 0.38 + vegRnd() * 0.2, 0.52 + vegRnd() * 0.26); // v97: зелень→изумруд насыщенно — на закате не желтеет
+        col.setHSL(0.33 + vegRnd() * 0.06, 0.45 + vegRnd() * 0.2, 0.44 + vegRnd() * 0.22); // v100: инстанс-оттенок чище и глубже — трава не желтеет от тёплого солнца
         grass.setColorAt(placed, col);
         placed++;
     }

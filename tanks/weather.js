@@ -175,17 +175,17 @@ function updateSplashes(dt) {
         s.life += dt;
         if (s.life >= s.maxLife) s.life -= s.maxLife;
         const k = s.life / s.maxLife;
-        const sc = s.size * (0.35 + k * 2.4);
+        const sc = s.size * (0.3 + k * 1.3); // v100: кольца мельче
         s.mesh.scale.set(sc, 1, sc);
-        s.mesh.material.opacity = 0.32 * Math.pow(1 - k, 1.25); // v99
+        s.mesh.material.opacity = 0.20 * Math.pow(1 - k, 1.25); // v100
     }
     for (const s of splashes) {
         s.life += dt;
         if (s.life >= s.maxLife) respawnSplash(s, camera.position);
         const k = s.life / s.maxLife;
-        const sc = s.size * (0.5 + k * 1.7);
+        const sc = s.size * (0.4 + k * 1.0); // v100
         s.mesh.scale.set(sc, 1, sc * (0.75 + (s.size - 0.1) * 0.4));
-        s.mesh.material.opacity = 0.20 * Math.pow(1 - k, 1.4); // v99
+        s.mesh.material.opacity = 0.12 * Math.pow(1 - k, 1.4); // v100
     }
 }
 

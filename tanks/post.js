@@ -11,10 +11,10 @@ const QUALITY_ORDER = ['ultra', 'high', 'balanced', 'performance'];
 const QUALITY_RU = { ultra: 'Ультра', high: 'Высокое', balanced: 'Сбаланс.', performance: 'Быстро' };
 function qualitySpec(name) {
     return {
-        ultra:       { pr: 2,    ss: 1.3,  levels: 4, strength: 0.32, taps: 12, motion: 1.0 }, // v95: bloom сдержаннее
-        high:        { pr: 1.5,  ss: 1.15, levels: 3, strength: 0.28, taps: 10, motion: 0.9 },
-        balanced:    { pr: 1.25, ss: 1.0,  levels: 3, strength: 0.25, taps: 8,  motion: 0.8 },
-        performance: { pr: 1,    ss: 0.85, levels: 2, strength: 0.22, taps: 6,  motion: 0.6 }
+        ultra:       { pr: 2,    ss: 1.3,  levels: 4, strength: 0.26, taps: 12, motion: 1.0 }, // v100: bloom тише (был 0.32)
+        high:        { pr: 1.5,  ss: 1.15, levels: 3, strength: 0.23, taps: 10, motion: 0.9 },
+        balanced:    { pr: 1.25, ss: 1.0,  levels: 3, strength: 0.20, taps: 8,  motion: 0.8 },
+        performance: { pr: 1,    ss: 0.85, levels: 2, strength: 0.18, taps: 6,  motion: 0.6 }
     }[name] || { pr: 1.25, ss: 1.0, levels: 3, strength: 0.45, taps: 8, motion: 0.8 };
 }
 const FX = { bloom: true, motion: true, quality: 'auto', level: null };
@@ -44,7 +44,7 @@ function fsMaterial(uniforms, fragmentShader) {
 
 const brightMat = fsMaterial({
     tInput: { value: null },
-    uThreshold: { value: HDR_OK ? 1.3 : 0.85 }, // v95: светятся только самые яркие (солнце, вспышки)
+    uThreshold: { value: HDR_OK ? 1.75 : 1.0 }, // v100: порог выше — блики земли/воды блум не берут, только огонь и солнце
     uKnee: { value: HDR_OK ? 0.35 : 0.22 }
 }, `
     uniform sampler2D tInput;
@@ -202,7 +202,7 @@ const finalMat = fsMaterial({
         col = toDisplay(col);
         // Цветокоррекция дождливого дня: холодные синеватые тени, тёплые света, мягкий контраст
         float lum2 = dot(col, vec3(0.2126, 0.7152, 0.0722));
-        col *= mix(vec3(0.93, 1.0, 1.1), vec3(1.07, 1.0, 0.9), smoothstep(0.08, 0.92, lum2));
+        col *= mix(vec3(0.93, 1.0, 1.1), vec3(1.04, 1.0, 0.95), smoothstep(0.08, 0.92, lum2)); // v100: верхняя часть кадра теплее лишь слегка — меньше жёлтого налёта на траве
         col = mix(col, smoothstep(vec3(0.0), vec3(1.0), col), 0.28);
         col = clamp(col, 0.0, 1.0);
         float d = length(vUv - 0.5);
