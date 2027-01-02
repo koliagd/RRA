@@ -209,7 +209,7 @@ function animate(now) {
         s.trailT = (s.trailT || 0) - dt;
         if (s.dist > 4 && s.trailT <= 0) {
             s.trailT = 0.032;
-            spawnFxSprite(s.mesh.position, { color: 0x9a938a, size: 0.8, life: 0.75, opacity: 0.22, additive: false, grow: 2.5, vel: new THREE.Vector3((Math.random() - 0.5) * 0.6, 0.8, (Math.random() - 0.5) * 0.6) }); // v92: дым — отдельный длинный широкий слой; раньше пунктир каждые 48 мс
+            spawnFxSprite(s.mesh.position, { map: noiseTex || undefined, color: 0x9a938a, size: 0.8, life: 0.75, opacity: 0.22, additive: false, grow: 2.5, vel: new THREE.Vector3((Math.random() - 0.5) * 0.6, 0.8, (Math.random() - 0.5) * 0.6) }); // v92: дым — отдельный длинный широкий слой; раньше пунктир каждые 48 мс
         }
         let hitAny = s.mesh.position.y <= getGroundY(s.mesh.position.x, s.mesh.position.z) + 0.1;
         if (!hitAny && s.owner && s.owner.isPlayer) for (let t of alive) if (t !== s.owner && t.team !== s.owner.team && shellHitsTank(s, t)) { t.damage(s.dmg, s.owner); t.vel.addScaledVector(s.vel, 0.12); t.rollVel += (Math.random()-.5)*3; hitAny = true; break; } // v85: снаряды игрока — танк раньше избушек всегда (v84 только с захватом: у угла избы захват срывался, и снаряд умирал о раздутый поворотом AABB избы); боты — по-прежнему после избушек

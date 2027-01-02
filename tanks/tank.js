@@ -40,6 +40,41 @@ function variantSpecs(base, variant) {
     return s;
 }
 
+// v93: траки-«пады» гусеницы — InstancedMesh по контуру ленты. UV экструзии не дают обхода
+// верх/низ в правильных направлениях, поэтому движение ленты показывают сами пады:
+// каждый борт едет со своей скоростью (на развороте — навстречу).
+const trackPadGeo = new THREE.BoxGeometry(0.40, 0.07, 0.155);
+const _padDummy = new THREE.Object3D();
+function buildTrackPath(TL) {
+    const raw = [[1.28, -0.52], [-1.28, -0.52], [-1.56, -0.22], [-1.48, -0.02], [1.48, -0.02], [1.56, -0.22]];
+    const pts = raw.map(q => ({ z: q[0] * TL, y: q[1] }));
+    const segs = []; let total = 0;
+    for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], b = pts[(i + 1) % pts.length];
+        const len = Math.hypot(b.z - a.z, b.y - a.y);
+        segs.push({ az: a.z, ay: a.y, bz: b.z, by: b.y, len, start: total }); total += len;
+    }
+    return { segs, total };
+}
+function trackPointAt(path, u) {
+    u = ((u % path.total) + path.total) % path.total;
+    let seg = path.segs[path.segs.length - 1];
+    for (const s of path.segs) if (u <= s.start + s.len) { seg = s; break; }
+    const k = seg.len ? Math.max(0, Math.min(1, (u - seg.start) / seg.len)) : 0;
+    return { z: seg.az + (seg.bz - seg.az) * k, y: seg.ay + (seg.by - seg.ay) * k, tz: (seg.bz - seg.az) / (seg.len || 1), ty: (seg.by - seg.ay) / (seg.len || 1) };
+}
+function updateTrackPads(data, speed, dt) {
+    data.dist += speed * dt;
+    const off = ((data.dist % data.total) + data.total) % data.total;
+    for (let i = 0; i < data.mesh.count; i++) {
+        const q = trackPointAt(data.path, off + i * data.pitch);
+        _padDummy.position.set(data.tx, q.y + q.tz * 0.015, q.z - q.ty * 0.015);
+        _padDummy.rotation.set(Math.atan2(-q.ty, q.tz), 0, 0);
+        _padDummy.updateMatrix();
+        data.mesh.setMatrixAt(i, _padDummy.matrix);
+    }
+    data.mesh.instanceMatrix.needsUpdate = true;
+}
 function buildProceduralTank(tank) {
     const V = TANK_VARIANT_DIMS[tank.variant] || TANK_VARIANT_DIMS.standard;
     const HL = V.hullL / 2, HW = V.hullW / 2, TS = V.turret, BR = V.barrelR;
@@ -66,12 +101,13 @@ function buildProceduralTank(tank) {
         metalnessMap: trackMaps.metalnessMap, metalness: 0.6,
         clearcoat: 0.1, clearcoatRoughness: 0.6, envMapIntensity: 0.55
     });
+    const mTrackPad = new THREE.MeshPhysicalMaterial({ color: 0x38302a, bumpMap: trackMaps.bumpMap, bumpScale: 0.04, roughness: 0.9, metalness: 0.45, envMapIntensity: 0.5 }); // v93: траки-пады
     const mRubber = new THREE.MeshPhysicalMaterial({ color: 0x23201c, roughness: 0.82, metalness: 0.1, envMapIntensity: 0.7 });
     const mGlass = new THREE.MeshPhysicalMaterial({ color: 0x11161d, roughness: 0.15, metalness: 0.1, clearcoat: 0.5, clearcoatRoughness: 0.18, envMapIntensity: 0.8 });
     const mLamp = new THREE.MeshStandardMaterial({ color: 0xffe9b0, emissive: 0xffdf8a, emissiveIntensity: 0.9, roughness: 0.35 });
     const mTail = new THREE.MeshStandardMaterial({ color: 0x8a1f1a, emissive: 0x7a1712, emissiveIntensity: 0.45, roughness: 0.45 }); // задние фонари тёмно-красные, не розовые светобоксы
     const mBore = new THREE.MeshBasicMaterial({ color: 0x040404 });
-    [mArmor, mAccent, mMudParts, mSteel, mDarkSteel, mTrack, mRubber, mGlass, mLamp, mTail].forEach(applyAerialPerspective);
+    [mArmor, mAccent, mMudParts, mSteel, mDarkSteel, mTrack, mTrackPad, mRubber, mGlass, mLamp, mTail].forEach(applyAerialPerspective);
 
     const mk = (geo, m, p, parent) => {
         const mesh = new THREE.Mesh(geo, m);
@@ -168,7 +204,7 @@ function buildProceduralTank(tank) {
     trackGeo.rotateY(-Math.PI / 2);
 
     const wheelR = 0.23 * (V.hullW / 1.66);
-    tank.wheels = [];
+    tank.wheels = []; tank.trackPads = []; tank.tailMat = mTail; // v93: пады по бортам + стоп-сигналы
     [-1, 1].forEach(side => {
         const tx = side * V.trackX;
         mk(trackGeo, mTrack, [tx, 0, 0], tank.hull);
@@ -176,14 +212,23 @@ function buildProceduralTank(tank) {
             const w = mk(new THREE.CylinderGeometry(wheelR, wheelR, 0.36, 14), mMudParts, [tx, -0.52 + wheelR, fz * V.trackL], tank.hull);
             w.rotation.z = Math.PI / 2;
             mk(new THREE.CylinderGeometry(0.11, 0.11, 0.4, 8), mAccent, [0, 0, 0], w);
-            tank.wheels.push(w);
+            tank.wheels.push(w); w.userData.side = side; w.userData.radius = wheelR; // v93: каток знает борт и радиус
         });
         [-0.455, 0.455].forEach(fz => {
             const sp = mk(new THREE.CylinderGeometry(wheelR * 0.92, wheelR * 0.92, 0.36, 10), mDarkSteel, [tx, -0.18, fz * V.trackL], tank.hull);
             sp.rotation.z = Math.PI / 2;
-            tank.wheels.push(sp);
+            tank.wheels.push(sp); sp.userData.side = side; sp.userData.radius = wheelR * 0.92; // v93
         });
+        { // v93: пады этого борта по контуру ленты
+            const path = buildTrackPath(TL); const pitch = 0.17;
+            const pads = new THREE.InstancedMesh(trackPadGeo, mTrackPad, Math.max(24, Math.floor(path.total / pitch)));
+            pads.castShadow = pads.receiveShadow = true; pads.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+            tank.hull.add(pads);
+            const data = { mesh: pads, path, total: path.total, pitch, tx, dist: 0, side };
+            tank.trackPads.push(data); updateTrackPads(data, 0, 0);
+        }
     });
+    tank.trackX = V.trackX;
     tank.suspOffsets = [
         new THREE.Vector3(-V.trackX, 0, V.trackL * 0.38),
         new THREE.Vector3(V.trackX, 0, V.trackL * 0.38),
@@ -364,7 +409,22 @@ class Tank {
         this.pitch = Math.max(-0.5, Math.min(0.5, this.pitch + this.pitchVel * dt));
         this.rollVel = (this.rollVel + tr * dt) * Math.pow(0.04, dt);
         this.roll = Math.max(-0.5, Math.min(0.5, this.roll + this.rollVel * dt));
-        this.wheels.forEach(w => w.rotation.x += fSpd * dt * 3.6);
+        { // v93: скорости бортов гусениц (левый/правый расходятся в повороте, на месте — навстречу)
+            const trackHalf = this.trackX || (this.hitHalf ? this.hitHalf.x - 0.35 : 1.08);
+            const spdL = fSpd + trackHalf * this.yawVel, spdR = fSpd - trackHalf * this.yawVel;
+            this._spdL = spdL; this._spdR = spdR;
+            this._slip = Math.min(1, Math.abs(lSpd) / Math.max(1, Math.abs(fSpd)) + Math.abs(this.yawVel) * 0.12);
+            this.wheels.forEach(w => { const v = (w.userData.side || 0) < 0 ? spdL : spdR; w.rotation.x += v * dt / Math.max(0.05, w.userData.radius || 0.23); });
+            if (this.trackPads) { updateTrackPads(this.trackPads[0], spdL, dt); updateTrackPads(this.trackPads[1], spdR, dt); }
+            // v93: стоп-сигналы при торможении/смене направления + визуальное качание корпуса (прицел и хитбокс не трогаем)
+            const braking = (thr < 0 && fSpd > 0.4) || (thr > 0 && fSpd < -0.4) || Math.abs(this.yawVel) > 0.9;
+            if (this.tailMat) this.tailMat.emissiveIntensity += ((braking ? 2.4 : 0.45) - this.tailMat.emissiveIntensity) * Math.min(1, dt * 10);
+            if (this.hull) {
+                const k = Math.min(1, dt * 6);
+                this.hull.rotation.x += (THREE.MathUtils.clamp(-thr * 0.014, -0.02, 0.02) - this.hull.rotation.x) * k;
+                this.hull.rotation.z += (THREE.MathUtils.clamp(this.yawVel * 0.012, -0.025, 0.025) - this.hull.rotation.z) * k;
+            }
+        }
         if (target) {
             const dx = target.x - this.pos.x, dz = target.z - this.pos.z;
             let loc = Math.atan2(dx, dz) - this.yaw;
