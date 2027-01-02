@@ -144,7 +144,34 @@ const wt = 2.4, wh = 3.2;
 // --- ПРОЦЕДУРНЫЕ ДЕРЕВЕНСКИЕ ИЗБУШКИ ---
 const mLog = new THREE.MeshStandardMaterial({ map: woodMaps.map, bumpMap: woodMaps.bumpMap, bumpScale: 0.28, color: 0xcdb59e, roughness: 0.72, metalness: 0.02, envMapIntensity: 0.8 }); // мокрое дерево блестит, но без пересвета
 const mRoof = new THREE.MeshStandardMaterial({ map: roofMaps.map, bumpMap: roofMaps.bumpMap, bumpScale: 0.2, color: 0xb8a898, roughnessMap: roofMaps.roughnessMap, roughness: 0.72, metalnessMap: roofMaps.metalnessMap, metalness: 0.5, envMapIntensity: 0.9 }); // мокрая крыша отражает небо
-const mBrick = new THREE.MeshStandardMaterial({ color: 0x4a2620, roughness: 0.9, envMapIntensity: 0.2 });
+function makeStoneTexture() { // v97: тёмная каменная кладка с грязным низом (цоколи и дымоходы)
+    const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+    const g = c.getContext('2d');
+    let seed = 31337; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    g.fillStyle = '#26211c'; g.fillRect(0, 0, 256, 128); // швы
+    const shades = ['#4a4238', '#3c362f', '#554a3d', '#443b31', '#51453a'];
+    const rows = 5, rowH = 128 / rows;
+    for (let r = 0; r < rows; r++) {
+        let x = -(r % 2) * 30;
+        while (x < 256) {
+            const w = 34 + rnd() * 30, y = r * rowH;
+            g.fillStyle = shades[Math.floor(rnd() * shades.length)];
+            g.fillRect(x + 2, y + 2, w - 4, rowH - 4);
+            g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(x + 2, y + 2, w - 4, 2); // верхняя грань камня
+            g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(x + 2, y + rowH - 4, w - 4, 2); // нижняя тень
+            for (let i = 0; i < 10; i++) { g.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.18)' : 'rgba(255,255,255,0.10)'; g.fillRect(x + 3 + rnd() * (w - 6), y + 3 + rnd() * (rowH - 6), 2, 2); }
+            x += w;
+        }
+    }
+    const wet = g.createLinearGradient(0, 128, 0, 70); // мокрый грязный низ кладки
+    wet.addColorStop(0, 'rgba(24,20,14,0.6)'); wet.addColorStop(1, 'rgba(24,20,14,0)');
+    g.fillStyle = wet; g.fillRect(0, 70, 256, 58);
+    const tex = new THREE.CanvasTexture(c); tex.encoding = THREE.sRGBEncoding;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(2, 1);
+    return tex;
+}
+const stoneTex = makeStoneTexture();
+const mBrick = new THREE.MeshStandardMaterial({ map: stoneTex, bumpMap: stoneTex, bumpScale: 0.5, color: 0xd8cfc2, roughness: 0.95, envMapIntensity: 0.25 }); // v97: фактурный тёмный камень вместо гладкой краски
 // v96: грязь на цоколе (градиент брызг снизу) и притоптанное кольцо у дома
 function makeMudSplashTexture() {
     const c = document.createElement('canvas'); c.width = 128; c.height = 64;
@@ -199,7 +226,7 @@ function addHut(x, z, w, h, d, rotY = 0) {
     };
 
     mk(new THREE.BoxGeometry(w + 0.25, 0.65, d + 0.25), mBrick, 0, 0.22, 0);
-    const mudBand = mk(new THREE.BoxGeometry(w + 0.32, 0.42, d + 0.32), mMudBand, 0, 0.14, 0); mudBand.castShadow = false; // v96: грязь/брызги на низе фундамента
+    const mudBand = mk(new THREE.BoxGeometry(w + 0.36, 0.5, d + 0.36), mMudBand, 0, 0.12, 0); mudBand.castShadow = false; // v96/v97: грязь/брызги на низе фундамента, шире и ниже
     const mudRing = new THREE.Mesh(new THREE.PlaneGeometry(w + 2.4, d + 2.4), mMudRing); // v96: притоптанная грязь у цоколя
     mudRing.rotation.x = -Math.PI / 2; mudRing.position.set(0, 0.13, 0); mudRing.receiveShadow = true; mudRing.renderOrder = 1; group.add(mudRing);
 
