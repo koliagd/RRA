@@ -114,6 +114,16 @@ function animate(now) {
         while (o && !lockTank) { lockTank = enemies.find(e => e.alive && e.hull === o) || null; o = o.parent; }
         if (lockTank) break;
     }
+    if (!lockTank) for (const e of enemies) { // v86: прицел визуально на враге, но луч прошёл мимо узкой башни/ствола (первый хит — изба/дерево/земля за ним): захват по близости к лучу, иначе выстрел уходит в точку за врагом и взрывается рядом
+        if (!e.alive) continue;
+        _aimFar.subVectors(e.pos, camera.position); _aimFar.y += 0.9;
+        const along = _aimFar.dot(_aimDir);
+        if (along < 3 || (hit && along > hit.distance + 6)) continue;
+        const dx = e.pos.x - (camera.position.x + _aimDir.x * along);
+        const dy = (e.pos.y + 0.9) - (camera.position.y + _aimDir.y * along);
+        const dz = e.pos.z - (camera.position.z + _aimDir.z * along);
+        if (dx*dx + dy*dy + dz*dz < 5.29) { lockTank = e; break; } // радиус 2.3 м от оси луча
+    }
     reticleLockTank = lockTank;
     reticleEl.classList.toggle('lock', !!lockTank);
     const rng = hit ? Math.round(hit.distance) : 230;
