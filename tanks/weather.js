@@ -356,13 +356,13 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 vec3 Rr = normalize(vec3(-V.x, abs(V.y), -V.z));
                 vec3 skyFallback = mix(vec3(0.52, 0.42, 0.32), vec3(0.15, 0.18, 0.28), pow(clamp(Rr.y, 0.0, 1.0), 0.55)); // вечернее небо в отражении
                 refl = mix(skyFallback, refl, edgeF);
-                refl *= clamp(0.84 + waveN * 0.34 + grad.x * 0.30 + grad.y * 0.20 + swellVis * 0.55 + tankLift * 1.2, 0.40, 1.75); // v81: диапазон бликов шире под высокие гребни // v79: +tankLift — световая реакция на танк // +swellVis: гребни виртуальной волны светятся, впадины темнеют — блики по склонам волн
+                refl *= clamp(0.84 + waveN * 0.34 + grad.x * 0.30 + grad.y * 0.20 + swellVis * 0.55 + tankLift * 1.2, 0.40, mix(1.75, 1.05, smoothstep(15.0, 70.0, length(cameraPosition - wp)))); // v103: потолок блика ниже с дистанцией — далёкая вода не искрит // v81: диапазон бликов шире под высокие гребни // v79: +tankLift — световая реакция на танк // +swellVis: гребни виртуальной волны светятся, впадины темнеют — блики по склонам волн
                 float fres = pow(1.0 - max(V.y, 0.0), 3.0);
                 float reflective = clamp(uBaseRefl + (0.95 - uBaseRefl) * fres, 0.0, 0.95);
                 vec3 deep = vec3(0.030, 0.034, 0.026);
                 float patchN = (wnoise(wp.xz * 0.32 + 4.7) - 0.5) * 2.0; // грязевые пятна тоже шумом, не синусами
                 deep *= 0.86 + 0.20 * patchN; // пятна светлее/темнее: поверхность не монотонная (имя не patch: это ключевое слово GLSL ES 3.0)
-                deep *= clamp(0.88 + 0.26 * waveN + swellVis * 0.45 + tankLift * 0.6, 0.25, 1.9); // v81: кламп — высокая волна не уводит цвет в минус // рельеф волн виден и там, где отражение слабое
+                deep *= clamp(0.88 + 0.26 * waveN + swellVis * 0.45 + tankLift * 0.6, 0.25, 1.45); // v103 // v81: кламп — высокая волна не уводит цвет в минус // рельеф волн виден и там, где отражение слабое
                 float alpha = 0.82;
                 if (uEdgeFade > 0.5 && uEdgeFade < 1.5) {
                     float d = length(vUv - 0.5) * 2.0;

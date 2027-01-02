@@ -132,7 +132,7 @@ colliders.push(groundMesh);
 // Деревянный плетень по границе поля
 const borderMap = woodMaps.map.clone(); borderMap.repeat.set(28, 1); borderMap.needsUpdate = true; // v98: вдоль длинного забора текстура не растягивалась в полосы
 const borderBump = woodMaps.bumpMap.clone(); borderBump.repeat.set(28, 1); borderBump.needsUpdate = true;
-const mBorder = new THREE.MeshStandardMaterial({ map: borderMap, bumpMap: borderBump, bumpScale: 0.15, color: 0xa48f76, roughness: 0.9, envMapIntensity: 0.3 }); // v101: забор темнее — в дымке не серая лента
+const mBorder = new THREE.MeshStandardMaterial({ map: borderMap, bumpMap: borderBump, bumpScale: 0.08, color: 0xa48f76, roughness: 0.9, envMapIntensity: 0.3 }); // v101/v103: забор темнее, bump тише — без искр
 applyAerialPerspective(mBorder);
 const wt = 2.4, wh = 1.6; // v101: забор ещё ниже — горизонт не режет сплошной полосой
 [[0, wh/2-.4, -ARENA/2-wt/2, ARENA+wt*2, wh, wt], [0, wh/2-.4, ARENA/2+wt/2, ARENA+wt*2, wh, wt],
@@ -158,8 +158,8 @@ const wt = 2.4, wh = 1.6; // v101: забор ещё ниже — горизон
 }
 
 // --- ПРОЦЕДУРНЫЕ ДЕРЕВЕНСКИЕ ИЗБУШКИ ---
-const mLog = new THREE.MeshStandardMaterial({ map: woodMaps.map, bumpMap: woodMaps.bumpMap, bumpScale: 0.28, color: 0xcdb59e, roughness: 0.72, metalness: 0.02, envMapIntensity: 0.8 }); // мокрое дерево блестит, но без пересвета
-const mRoof = new THREE.MeshStandardMaterial({ map: roofMaps.map, bumpMap: roofMaps.bumpMap, bumpScale: 0.2, color: 0xb8a898, roughnessMap: roofMaps.roughnessMap, roughness: 0.72, metalnessMap: roofMaps.metalnessMap, metalness: 0.5, envMapIntensity: 0.9 }); // мокрая крыша отражает небо
+const mLog = new THREE.MeshStandardMaterial({ map: woodMaps.map, bumpMap: woodMaps.bumpMap, bumpScale: 0.12, color: 0xcdb59e, roughness: 0.86, metalness: 0.02, envMapIntensity: 0.45 }); // v103: брёвна матовнее, рельеф тише — сучки больше не искрят на солнце
+const mRoof = new THREE.MeshStandardMaterial({ map: roofMaps.map, bumpMap: roofMaps.bumpMap, bumpScale: 0.09, color: 0xb8a898, roughnessMap: roofMaps.roughnessMap, roughness: 0.95, metalnessMap: roofMaps.metalnessMap, metalness: 0.5, envMapIntensity: 0.55 }); // v103: крыша почти матовая — гонт не даёт точечных бликов
 function makeStoneTexture() { // v97: тёмная каменная кладка с грязным низом (цоколи и дымоходы)
     const c = document.createElement('canvas'); c.width = 256; c.height = 128;
     const g = c.getContext('2d');
@@ -183,11 +183,11 @@ function makeStoneTexture() { // v97: тёмная каменная кладка
     wet.addColorStop(0, 'rgba(24,20,14,0.6)'); wet.addColorStop(1, 'rgba(24,20,14,0)');
     g.fillStyle = wet; g.fillRect(0, 70, 256, 58);
     const tex = new THREE.CanvasTexture(c); tex.encoding = THREE.sRGBEncoding;
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(2, 1);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.repeat.set(2, 1); // v103: мипы явно
     return tex;
 }
 const stoneTex = makeStoneTexture();
-const mBrick = new THREE.MeshStandardMaterial({ map: stoneTex, bumpMap: stoneTex, bumpScale: 0.5, color: 0xd8cfc2, roughness: 0.95, envMapIntensity: 0.25 }); // v97: фактурный тёмный камень вместо гладкой краски
+const mBrick = new THREE.MeshStandardMaterial({ map: stoneTex, bumpMap: stoneTex, bumpScale: 0.16, color: 0xd8cfc2, roughness: 0.95, envMapIntensity: 0.25 }); // v103: bump камня убавлен втрое — кладка не искрит
 // v96: грязь на цоколе (градиент брызг снизу) и притоптанное кольцо у дома
 function makeMudSplashTexture() {
     const c = document.createElement('canvas'); c.width = 128; c.height = 64;
@@ -222,7 +222,7 @@ function makeMudRingTexture() {
 }
 const mMudBand = new THREE.MeshStandardMaterial({ map: makeMudSplashTexture(), transparent: true, roughness: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 const mMudRing = new THREE.MeshStandardMaterial({ map: makeMudRingTexture(), transparent: true, roughness: 1.0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-const mWindow = new THREE.MeshStandardMaterial({ color: 0x2e2419, emissive: 0xff8430, emissiveIntensity: 0.55, roughness: 0.3, metalness: 0.0, envMapIntensity: 0.4 }); // v101: стекло темнее и глубже — не белый блик
+const mWindow = new THREE.MeshStandardMaterial({ color: 0x2e2419, emissive: 0xff8430, emissiveIntensity: 0.55, roughness: 0.5, metalness: 0.0, envMapIntensity: 0.4 }); // v101/v103: стекло темнее и шероховатее — без белого блика
 const mFrame = new THREE.MeshStandardMaterial({ color: 0xbfae94, roughness: 0.85, envMapIntensity: 0.35 }); // v101: рама выцветшее дерево, не белая плита
 [mLog, mRoof, mBrick, mWindow, mFrame, mMudBand, mMudRing].forEach(applyAerialPerspective);
 
@@ -324,7 +324,7 @@ hutCoords.forEach(h => addHut(...h));
 
 // Разрушаемые стога сена и деревянные бочки
 let blocks = [];
-const mHay = new THREE.MeshStandardMaterial({ color: 0x63502c, bumpMap: fieldMaps.bumpMap, bumpScale: 0.5, roughness: 1.0, envMapIntensity: 0.04 }); // v101: солома темнее
+const mHay = new THREE.MeshStandardMaterial({ color: 0x63502c, bumpMap: fieldMaps.bumpMap, bumpScale: 0.18, roughness: 1.0, envMapIntensity: 0.04 }); // v101/v103: bump соломы тише
 const mBarrel = new THREE.MeshStandardMaterial({ color: 0x5d3d24, roughness: 0.78, metalness: 0.18, envMapIntensity: 0.45 }); // v98: ржавое дерево темнее, без жёлтого блеска
 [mHay, mBarrel].forEach(applyAerialPerspective);
 function spawnBlocks() {
