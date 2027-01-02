@@ -439,9 +439,10 @@ class Tank {
             }
         }
         spawnMuzzleFlash(mzl, dir);
-        const sMesh = new THREE.Mesh(shellGeo, shellMat);
-        sMesh.position.copy(mzl); sMesh.castShadow = true; scene.add(sMesh);
+        const sMesh = makeShellMesh(); // v91: снаряд-«пуля» вместо шарика
+        sMesh.position.copy(mzl); scene.add(sMesh);
         shells.push({ mesh: sMesh, vel: dir.multiplyScalar(sp.shellSpd), grav: sp.shellGrav, dmg: sp.dmg, owner: this, life: sp.shellLife, homing: homingTank, speed: sp.shellSpd });
+        sMesh.lookAt(mzl.x + dir.x, mzl.y + dir.y, mzl.z + dir.z); // нос по вектору полёта с первого кадра (дальше — в game.js)
         spawnParticles(mzl, 0xffffff, 6, 3);
     }
 

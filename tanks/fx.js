@@ -1,8 +1,33 @@
 // Boom Tanks — снаряды, частицы, вспышки, дым, тряска камеры.
 // Классические скрипты с общей областью видимости: порядок тегов в boom-tanks.html важен, не переставлять.
 let shells = [], particles = [];
-const shellGeo = new THREE.SphereGeometry(0.2, 8, 8);
-const shellMat = new THREE.MeshStandardMaterial({ color: 0xff9f1a, emissive: 0xff6b6b, emissiveIntensity: 2.6, roughness: 0.2 });
+// v91: снаряд — вытянутая «пуля»: медная оболочка-оживало, тёмный стальной наконечник, ведущий поясок и раскалённый хвост.
+function shellProfile(points) { return points.map(p => new THREE.Vector2(p[0], p[1])); }
+const shellBodyGeo = new THREE.LatheGeometry(shellProfile([
+    [0, -0.46], [0.104, -0.46], [0.134, -0.405], [0.150, -0.285], [0.153, -0.02], [0.149, 0.155], [0.133, 0.235], [0, 0.235]
+]), 20);
+shellBodyGeo.rotateX(Math.PI / 2); // ось профиля Y -> нос по +Z
+const shellTipGeo = new THREE.LatheGeometry(shellProfile([
+    [0, 0.232], [0.136, 0.232], [0.129, 0.300], [0.104, 0.378], [0.064, 0.444], [0, 0.474]
+]), 20);
+shellTipGeo.rotateX(Math.PI / 2);
+const shellBandGeo = new THREE.CylinderGeometry(0.159, 0.159, 0.105, 20);
+shellBandGeo.rotateX(Math.PI / 2);
+const shellPlugGeo = new THREE.CylinderGeometry(0.078, 0.078, 0.04, 16);
+shellPlugGeo.rotateX(Math.PI / 2);
+const shellMat = new THREE.MeshStandardMaterial({ color: 0xc47b3a, metalness: 0.65, roughness: 0.34, emissive: 0xff5a17, emissiveIntensity: 0.38, envMapIntensity: 0.9 });
+const shellTipMat = new THREE.MeshStandardMaterial({ color: 0x51473c, metalness: 0.85, roughness: 0.36, emissive: 0xff6a22, emissiveIntensity: 0.18, envMapIntensity: 0.8 });
+const shellBandMat = new THREE.MeshStandardMaterial({ color: 0xe0aa4e, metalness: 0.9, roughness: 0.25, emissive: 0xff7b24, emissiveIntensity: 0.25, envMapIntensity: 1.0 });
+const shellPlugMat = new THREE.MeshStandardMaterial({ color: 0xffb056, emissive: 0xff7b24, emissiveIntensity: 2.2, roughness: 0.4 });
+function makeShellMesh() {
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(shellBodyGeo, shellMat));
+    g.add(new THREE.Mesh(shellTipGeo, shellTipMat));
+    const band = new THREE.Mesh(shellBandGeo, shellBandMat); band.position.z = -0.315; g.add(band);
+    const plug = new THREE.Mesh(shellPlugGeo, shellPlugMat); plug.position.z = -0.465; g.add(plug);
+    g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    return g;
+}
 
 function spawnParticles(pos, col, n, spd) {
     const m = new THREE.SpriteMaterial({ map: glowTex, color: col, transparent: true, depthWrite: false }); // v90: круглые мягкие искры вместо кубиков
