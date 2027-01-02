@@ -38,7 +38,7 @@ const _aimDir = new THREE.Vector3(), _aimFar = new THREE.Vector3(), _cone = new 
 var reticleLockTank = null; // танк под прицелом прямо сейчас (выстрел игрока по нему — гарантированный)
 var currentAimPt = null; // точка луча прицела: выстрел игрока сводится точно в неё
 const _h1 = new THREE.Vector3(), _h2 = new THREE.Vector3(), _h3 = new THREE.Vector3(), _h4 = new THREE.Vector3();
-const _shellAim = new THREE.Vector3(); // v91: точка, куда смотрит нос снаряда
+const _velDir = new THREE.Vector3(), _camDir = new THREE.Vector3(), _tanX = new THREE.Vector3(), _tanY = new THREE.Vector3(), _tanBasis = new THREE.Matrix4(); // v92: базис снаряда (нос по скорости + плоскость трассера в камеру)
 let lastRange = -1, lastRespawnSec = -1;
 
 function animate(now) {
@@ -185,13 +185,31 @@ function animate(now) {
             }
         }
         s.mesh.position.addScaledVector(s.vel, dt);
-        s.mesh.lookAt(_shellAim.copy(s.mesh.position).add(s.vel)); // v91: нос пули строго по скорости — на дуге гравитации и при самонаведении; трейл ниже не тронут
+        _velDir.copy(s.vel).normalize();
+        _camDir.subVectors(camera.position, s.mesh.position);
+        _tanX.crossVectors(_camDir, _velDir);
+        if (_tanX.lengthSq() < 1e-6) { _tanX.set(Math.abs(_velDir.y) < 0.9 ? 0 : 1, Math.abs(_velDir.y) < 0.9 ? 1 : 0, 0).cross(_velDir); }
+        _tanX.normalize(); _tanY.crossVectors(_velDir, _tanX);
+        _tanBasis.makeBasis(_tanX, _tanY, _velDir);
+        s.mesh.quaternion.setFromRotationMatrix(_tanBasis); // v92: нос по скорости (дуга гравитации и самонаведение) + крен вокруг полёта так, чтобы трассер смотрел в камеру
+        s.dist = (s.dist || 0) + s.vel.length() * dt;
+        const tracer = s.mesh.userData.tracer;
+        if (tracer) {
+            const ignite = THREE.MathUtils.clamp((s.dist - 3) / 1.4, 0, 1); // v92: трассер зажигается через ~3 м после дула — отдельно от вспышки выстрела
+            tracer.visible = ignite > 0;
+            if (tracer.visible) {
+                const camDist = camera.position.distanceTo(s.mesh.position);
+                const width = THREE.MathUtils.clamp(camDist * 0.0075, 0.16, 0.55); // минимальная экранная толщина: дальний снаряд не пропадает
+                const fullLen = 3.1 + s.speed * 0.014;
+                const len = Math.min(fullLen, Math.max(0.05, s.dist - 0.6)) * (0.35 + 0.65 * ignite);
+                tracer.scale.set(width, 1, len);
+                if (s.tracerMat) s.tracerMat.uniforms.uOpacity.value = 0.85 * ignite * (0.75 + 0.25 * Math.min(1, s.speed / 66));
+            }
+        }
         s.trailT = (s.trailT || 0) - dt;
-        if (s.trailT <= 0) {
-            s.trailT = 0.016;
-            spawnFxSprite(s.mesh.position, { color: new THREE.Color(0xffb054).multiplyScalar(1.8), size: 0.5, life: 0.16, opacity: 0.75 });
-            s.trailN = (s.trailN || 0) + 1;
-            if (s.trailN % 3 === 0) spawnFxSprite(s.mesh.position, { color: 0x9a938a, size: 0.55, life: 0.5, opacity: 0.3, additive: false, grow: 1.8, vel: new THREE.Vector3(0, 0.6, 0) }); // дымный след снаряда
+        if (s.dist > 4 && s.trailT <= 0) {
+            s.trailT = 0.032;
+            spawnFxSprite(s.mesh.position, { color: 0x9a938a, size: 0.8, life: 0.75, opacity: 0.22, additive: false, grow: 2.5, vel: new THREE.Vector3((Math.random() - 0.5) * 0.6, 0.8, (Math.random() - 0.5) * 0.6) }); // v92: дым — отдельный длинный широкий слой; раньше пунктир каждые 48 мс
         }
         let hitAny = s.mesh.position.y <= getGroundY(s.mesh.position.x, s.mesh.position.z) + 0.1;
         if (!hitAny && s.owner && s.owner.isPlayer) for (let t of alive) if (t !== s.owner && t.team !== s.owner.team && shellHitsTank(s, t)) { t.damage(s.dmg, s.owner); t.vel.addScaledVector(s.vel, 0.12); t.rollVel += (Math.random()-.5)*3; hitAny = true; break; } // v85: снаряды игрока — танк раньше избушек всегда (v84 только с захватом: у угла избы захват срывался, и снаряд умирал о раздутый поворотом AABB избы); боты — по-прежнему после избушек
@@ -199,7 +217,7 @@ function animate(now) {
         if (!hitAny) for (let b of blocks) if (s.mesh.position.distanceTo(b.mesh.position) < b.size * 0.85) { b.vel.addScaledVector(s.vel, 0.3); b.vel.y += 3.5; b.angVel.set((Math.random()-.5)*9,(Math.random()-.5)*9,(Math.random()-.5)*9); hitAny = true; break; }
         if (!hitAny) for (let t of alive) if (t !== s.owner && t.team !== s.owner.team && shellHitsTank(s, t)) { t.damage(s.dmg, s.owner); t.vel.addScaledVector(s.vel, 0.12); t.rollVel += (Math.random()-.5)*3; hitAny = true; break; }
         if (!hitAny && (Math.abs(s.mesh.position.x) > ARENA/2 || Math.abs(s.mesh.position.z) > ARENA/2)) hitAny = true; // граница поля — последним: враг у плетня частью хитбокса за линией ARENA/2, попадание по танку важнее невидимой границы
-        if (hitAny || s.life <= 0) { if (hitAny) { spawnImpactSparks(s.mesh.position, s.vel); spawnExplosion(s.mesh.position, 0.7); } spawnParticles(s.mesh.position, 0xff9f1a, 8, 5); scene.remove(s.mesh); shells.splice(i, 1); }
+        if (hitAny || s.life <= 0) { if (hitAny) { spawnImpactSparks(s.mesh.position, s.vel); spawnExplosion(s.mesh.position, 0.7); } spawnParticles(s.mesh.position, 0xff9f1a, 8, 5); if (s.tracerMat) s.tracerMat.dispose(); scene.remove(s.mesh); shells.splice(i, 1); } // v92: трассер-материал персональный — освобождаем
     }
 
     for (let i = particles.length - 1; i >= 0; i--) {
