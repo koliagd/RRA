@@ -94,7 +94,10 @@ function animate(now) {
     // Прицел другим методом: виртуальная ось обзора (yaw/pitch камеры) — луч из позиции камеры
     // по направлению взгляда. Он не зависит от ствола (нет обратной связи, камера в снайпере
     // больше не улетает вверх) и одинаково работает в обычном и снайперском режимах.
-    camera.getWorldDirection(_aimDir); // v87: луч — реальный forward сглаженной камеры (визуальный центр экрана), а не rig yaw/pitch: при повороте/езде smoothed-камера отстаёт от rig, и rig-луч уезжал с прицела на метры (захват не брался при визуально точном прицеле)
+    if (sniper) { // v89: в снайпере луч — rig yaw/pitch (как до v87): камера у дула зависит от ствола, forward-луч замыкается в петлю (ствол целится в точку луча + dropComp за 230 м, поднимается, камера следом — прицел улетает вверх до упора)
+        const vp = cameraRig.viewYawPitch(); const cpA = Math.cos(vp.pitch);
+        _aimDir.set(Math.sin(vp.yaw) * cpA, -Math.sin(vp.pitch), Math.cos(vp.yaw) * cpA);
+    } else camera.getWorldDirection(_aimDir); // v87: обычный режим — реальный forward сглаженной камеры (визуальный центр экрана)
     ray.set(camera.position, _aimDir);
     const hits = ray.intersectObjects([...enemies.filter(e => e.alive).map(e => e.hull), ...blocks.map(b => b.mesh), ...colliders], true);
     const hit = hits.find(h => h.distance > 3);
