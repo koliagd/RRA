@@ -105,7 +105,7 @@ function buildProceduralTank(tank) {
     const mRubber = new THREE.MeshPhysicalMaterial({ color: 0x23201c, roughness: 0.82, metalness: 0.1, envMapIntensity: 0.7 });
     const mGlass = new THREE.MeshPhysicalMaterial({ color: 0x11161d, roughness: 0.15, metalness: 0.1, clearcoat: 0.5, clearcoatRoughness: 0.18, envMapIntensity: 0.8 });
     const mLamp = new THREE.MeshStandardMaterial({ color: 0xffe9b0, emissive: 0xffdf8a, emissiveIntensity: 0.9, roughness: 0.35 });
-    const mTail = new THREE.MeshStandardMaterial({ color: 0x8a1f1a, emissive: 0x7a1712, emissiveIntensity: 0.45, roughness: 0.45 }); // задние фонари тёмно-красные, не розовые светобоксы
+    const mTail = new THREE.MeshStandardMaterial({ color: 0x6e1611, emissive: 0x7a1712, emissiveIntensity: 0.15, roughness: 0.45 }); // v101: фонари тёмно-красные, в покое почти не светятся
     const mBore = new THREE.MeshBasicMaterial({ color: 0x040404 });
     [mArmor, mAccent, mMudParts, mSteel, mDarkSteel, mTrack, mTrackPad, mRubber, mGlass, mLamp, mTail].forEach(applyAerialPerspective);
 
@@ -418,7 +418,7 @@ class Tank {
             if (this.trackPads) { updateTrackPads(this.trackPads[0], spdL, dt); updateTrackPads(this.trackPads[1], spdR, dt); }
             // v93: стоп-сигналы при торможении/смене направления + визуальное качание корпуса (прицел и хитбокс не трогаем)
             const braking = (thr < 0 && fSpd > 0.4) || (thr > 0 && fSpd < -0.4) || Math.abs(this.yawVel) > 0.9;
-            if (this.tailMat) this.tailMat.emissiveIntensity += ((braking ? 2.4 : 0.45) - this.tailMat.emissiveIntensity) * Math.min(1, dt * 10);
+            if (this.tailMat) this.tailMat.emissiveIntensity += ((braking ? 1.7 : 0.15) - this.tailMat.emissiveIntensity) * Math.min(1, dt * 10); // v101
             if (this.hull) {
                 const k = Math.min(1, dt * 6);
                 this.hull.rotation.x += (THREE.MathUtils.clamp(-thr * 0.014, -0.02, 0.02) - this.hull.rotation.x) * k;

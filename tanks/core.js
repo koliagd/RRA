@@ -158,14 +158,14 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromEquirectangular(envTex).texture;
 envTex.dispose();
 
-scene.fog = new THREE.FogExp2(0x8a7a66, 0.0045); // v95: вечерняя тёплая дымка чуть плотнее (горизонт мягче)
+scene.fog = new THREE.FogExp2(0x8a7a66, 0.0038); // v101: дымка тоньше — даль не умывается в пастель
 
 // --- ИНЪЕКЦИЯ АТМОСФЕРНОГО РАССЕЯНИЯ ВДАЛИ (AERIAL PERSPECTIVE) ---
 function applyAerialPerspective(mat) {
     mat.onBeforeCompile = shader => {
         shader.uniforms.uSunDir = skyUniforms.uSunDir;
         shader.uniforms.uAerialFogColor = { value: new THREE.Color(0x8a7a66) };
-        shader.uniforms.uAerialDensity = { value: 0.0045 }; // v95: в тон туману сцены
+        shader.uniforms.uAerialDensity = { value: 0.0038 }; // v101: в тон туману сцены
         shader.vertexShader = shader.vertexShader
             .replace('#include <common>', '#include <common>\nvarying vec3 vAerialWorldPos;')
             .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAerialWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');

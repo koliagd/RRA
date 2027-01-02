@@ -19,7 +19,7 @@ function vegRnd() {
         let seed = 777; const trnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
         const palette = ['#2f6b2e', '#3d7d33', '#27703f', '#2e6630', '#3a7d3a', '#2b7040']; // v100: зелень холоднее и глубже — меньше желтизны на закате
         for (let i = 0; i < 36; i++) { // v98: травинок меньше, но шире и выше — силуэт не съедается мип-фильтром на расстоянии
-            const x0 = 10 + trnd() * 108, bend = (trnd() - 0.5) * 36, hh = 74 + trnd() * 46, wdt = 3.4 + trnd() * 3.2;
+            const x0 = 64 + (trnd() + trnd() - 1) * 54, bend = (trnd() - 0.5) * 36, hh = (74 + trnd() * 46) * (1 - Math.abs(x0 - 64) / 64 * 0.38), wdt = 3.4 + trnd() * 3.2; // v101: пучок гуще к центру и ниже к краям — силуэт конусный, не прямоугольный
             tg.fillStyle = palette[i % palette.length];
             tg.beginPath();
             tg.moveTo(x0 - wdt, 128);
@@ -52,7 +52,7 @@ function vegRnd() {
         g.setIndex(idx); g.computeVertexNormals();
         return g;
     })();
-    const bladeMat = new THREE.MeshStandardMaterial({ map: tuftTex, alphaTest: 0.30, side: THREE.DoubleSide, vertexColors: true, roughness: 1.0, metalness: 0, envMapIntensity: 0.2 }); // v99: alphaTest посередине — в мип-дали плашка не становится сплошной тёмной коробкой и не рассыпается в точки
+    const bladeMat = new THREE.MeshStandardMaterial({ map: tuftTex, alphaTest: 0.36, side: THREE.DoubleSide, vertexColors: true, roughness: 1.0, metalness: 0, envMapIntensity: 0.2 }); // v101: alphaTest выше — в мип-дали плашка не заливается сплошной коробкой
     applyAerialPerspective(bladeMat);
 
     const COUNT = 6400; // v97: гуще
@@ -80,7 +80,7 @@ function vegRnd() {
         pv.set(x, y - 0.03, z);
         m4.compose(pv, q, sc);
         grass.setMatrixAt(placed, m4);
-        col.setHSL(0.33 + vegRnd() * 0.06, 0.45 + vegRnd() * 0.2, 0.44 + vegRnd() * 0.22); // v100: инстанс-оттенок чище и глубже — трава не желтеет от тёплого солнца
+        col.setHSL(0.33 + vegRnd() * 0.06, 0.42 + vegRnd() * 0.18, 0.52 + vegRnd() * 0.24); // v101: светлота пучков ближе к полю — на расстоянии не тёмные точки/коробки
         grass.setColorAt(placed, col);
         placed++;
     }
@@ -126,7 +126,7 @@ function vegRnd() {
 // --- Деревья по краям поля: ствол + плоские (flat-shading) кроны ---
 {
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5d3f27, roughness: 0.95, bumpMap: woodMaps.bumpMap, bumpScale: 0.12, envMapIntensity: 0.5 });
-    const leafMats = [0x2a4520, 0x36512a, 0x20381a].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 1.0, flatShading: true, envMapIntensity: 0.12 })); // v98: кроны темнее и матовнее — без мятных кругляшей
+    const leafMats = [0x243d1e, 0x2e4a22, 0x1e3319].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 1.0, flatShading: true, envMapIntensity: 0.05 })); // v101: кроны заметно темнее — вдали не мятные шары
     [trunkMat, ...leafMats].forEach(applyAerialPerspective);
 
     const treeSpots = [
@@ -191,7 +191,7 @@ scene.add(cloudGroup);
     for (let i = 0; i < 10; i++) {
         const mat = new THREE.SpriteMaterial({
             map: cloudTex, transparent: true, depthWrite: false,
-            opacity: 0.15 + vegRnd() * 0.15, color: 0xd6c9bd // v98: спрайт-облака тише и теплее — небо держат шейдерные облака, а не молочные пятна
+            opacity: 0.06 + vegRnd() * 0.08, color: 0xcbb9a8 // v101: спрайт-облака едва видны — небо держат шейдерные облака, пятна-мазки убраны
         });
         const sp = new THREE.Sprite(mat);
         const ang = vegRnd() * Math.PI * 2;

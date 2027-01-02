@@ -132,9 +132,9 @@ colliders.push(groundMesh);
 // Деревянный плетень по границе поля
 const borderMap = woodMaps.map.clone(); borderMap.repeat.set(28, 1); borderMap.needsUpdate = true; // v98: вдоль длинного забора текстура не растягивалась в полосы
 const borderBump = woodMaps.bumpMap.clone(); borderBump.repeat.set(28, 1); borderBump.needsUpdate = true;
-const mBorder = new THREE.MeshStandardMaterial({ map: borderMap, bumpMap: borderBump, bumpScale: 0.15, roughness: 0.85, envMapIntensity: 0.5 });
+const mBorder = new THREE.MeshStandardMaterial({ map: borderMap, bumpMap: borderBump, bumpScale: 0.15, color: 0xa48f76, roughness: 0.9, envMapIntensity: 0.3 }); // v101: забор темнее — в дымке не серая лента
 applyAerialPerspective(mBorder);
-const wt = 2.4, wh = 2.1; // v98: забор ниже — на горизонте не полоса стены
+const wt = 2.4, wh = 1.6; // v101: забор ещё ниже — горизонт не режет сплошной полосой
 [[0, wh/2-.4, -ARENA/2-wt/2, ARENA+wt*2, wh, wt], [0, wh/2-.4, ARENA/2+wt/2, ARENA+wt*2, wh, wt],
  [-ARENA/2-wt/2, wh/2-.4, 0, wt, wh, ARENA], [ARENA/2+wt/2, wh/2-.4, 0, wt, wh, ARENA]]
 .forEach(([x, y, z, w, h, d]) => {
@@ -142,6 +142,20 @@ const wt = 2.4, wh = 2.1; // v98: забор ниже — на горизонт�
     m.position.set(x, y, z); m.castShadow = m.receiveShadow = true;
     scene.add(m); colliders.push(m);
 });
+
+{ // v101: столбы частокола по периметру внутри стены — силуэт забора ломается и идёт за рельефом
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x5d4630, roughness: 0.92, envMapIntensity: 0.25 });
+    applyAerialPerspective(postMat);
+    const postGeo = new THREE.BoxGeometry(0.2, 2.0, 0.2);
+    const postPos = [];
+    for (let px = -ARENA / 2; px <= ARENA / 2; px += 7) { postPos.push([px, -ARENA / 2 + 0.45]); postPos.push([px, ARENA / 2 - 0.45]); }
+    for (let pz = -ARENA / 2 + 7; pz < ARENA / 2; pz += 7) { postPos.push([-ARENA / 2 + 0.45, pz]); postPos.push([ARENA / 2 - 0.45, pz]); }
+    const posts = new THREE.InstancedMesh(postGeo, postMat, postPos.length);
+    const pm4 = new THREE.Matrix4();
+    postPos.forEach(([px, pz], i) => { pm4.makeTranslation(px, getGroundY(px, pz) + 0.75, pz); posts.setMatrixAt(i, pm4); });
+    posts.receiveShadow = true;
+    scene.add(posts);
+}
 
 // --- ПРОЦЕДУРНЫЕ ДЕРЕВЕНСКИЕ ИЗБУШКИ ---
 const mLog = new THREE.MeshStandardMaterial({ map: woodMaps.map, bumpMap: woodMaps.bumpMap, bumpScale: 0.28, color: 0xcdb59e, roughness: 0.72, metalness: 0.02, envMapIntensity: 0.8 }); // мокрое дерево блестит, но без пересвета
@@ -208,12 +222,15 @@ function makeMudRingTexture() {
 }
 const mMudBand = new THREE.MeshStandardMaterial({ map: makeMudSplashTexture(), transparent: true, roughness: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 const mMudRing = new THREE.MeshStandardMaterial({ map: makeMudRingTexture(), transparent: true, roughness: 1.0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-const mWindow = new THREE.MeshStandardMaterial({ color: 0x2e2419, emissive: 0xff9a3d, emissiveIntensity: 0.85, roughness: 0.18, metalness: 0.0, envMapIntensity: 0.7 }); // вечер: в окнах тёплый свет
-const mFrame = new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.8, envMapIntensity: 0.6 });
+const mWindow = new THREE.MeshStandardMaterial({ color: 0x2e2419, emissive: 0xff8430, emissiveIntensity: 0.55, roughness: 0.3, metalness: 0.0, envMapIntensity: 0.4 }); // v101: стекло темнее и глубже — не белый блик
+const mFrame = new THREE.MeshStandardMaterial({ color: 0xbfae94, roughness: 0.85, envMapIntensity: 0.35 }); // v101: рама выцветшее дерево, не белая плита
 [mLog, mRoof, mBrick, mWindow, mFrame, mMudBand, mMudRing].forEach(applyAerialPerspective);
 
 function addHut(x, z, w, h, d, rotY = 0) {
     const group = new THREE.Group();
+    const hutVar = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1; // v101: у каждой избушки свой оттенок брёвен и крыши
+    const logM = mLog.clone(); logM.color.offsetHSL(0, 0, (hutVar - 0.5) * 0.07); applyAerialPerspective(logM);
+    const roofM = mRoof.clone(); roofM.color.offsetHSL(0, 0, (hutVar - 0.5) * 0.05); applyAerialPerspective(roofM);
     const gy = getGroundY(x, z);
     group.position.set(x, gy - 0.18, z);
     group.rotation.y = rotY;
@@ -233,11 +250,11 @@ function addHut(x, z, w, h, d, rotY = 0) {
     mudRing.rotation.x = -Math.PI / 2; mudRing.position.set(0, 0.13, 0); mudRing.receiveShadow = true; mudRing.renderOrder = 1; group.add(mudRing);
 
     const wallH = h * 0.62;
-    mk(new THREE.BoxGeometry(w, wallH, d), mLog, 0, 0.45 + wallH / 2, 0);
+    mk(new THREE.BoxGeometry(w, wallH, d), logM, 0, 0.45 + wallH / 2, 0);
 
     const cX = w / 2 + 0.12, cZ = d / 2 + 0.12;
     [[-cX, -cZ], [cX, -cZ], [-cX, cZ], [cX, cZ]].forEach(([bx, bz]) => {
-        mk(new THREE.CylinderGeometry(0.18, 0.18, wallH + 0.1, 8), mLog, bx, 0.45 + wallH / 2, bz);
+        mk(new THREE.CylinderGeometry(0.18, 0.18, wallH + 0.1, 8), logM, bx, 0.45 + wallH / 2, bz);
     });
 
     const roofH = h * 0.48;
@@ -249,7 +266,7 @@ function addHut(x, z, w, h, d, rotY = 0) {
 
     const gableGeo = new THREE.ExtrudeGeometry(gShape, { depth: d, bevelEnabled: false });
     gableGeo.translate(0, 0, -d / 2);
-    mk(gableGeo, mLog, 0, 0.44 + wallH, 0);
+    mk(gableGeo, logM, 0, 0.44 + wallH, 0);
 
     const halfSpan = w / 2 + 0.55;
     const slopeLen = Math.hypot(halfSpan, roofH);
@@ -260,9 +277,9 @@ function addHut(x, z, w, h, d, rotY = 0) {
     [-1, 1].forEach(side => {
         const sx = side * (halfSpan * 0.5 - 0.04);
         const sy = 0.44 + wallH + roofH * 0.5 + 0.04;
-        mk(slabGeo, mRoof, sx, sy, 0, 0, 0, -side * slopeAngle);
+        mk(slabGeo, roofM, sx, sy, 0, 0, 0, -side * slopeAngle);
     });
-    mk(new THREE.BoxGeometry(0.24, 0.18, roofLen + 0.06), mLog, 0, 0.44 + wallH + roofH + 0.08, 0);
+    mk(new THREE.BoxGeometry(0.24, 0.18, roofLen + 0.06), logM, 0, 0.44 + wallH + roofH + 0.08, 0);
 
     mk(new THREE.BoxGeometry(0.65, roofH * 0.95, 0.65), mBrick, w * 0.22, 0.42 + wallH + roofH * 0.65, -d * 0.18);
     mk(new THREE.BoxGeometry(0.82, 0.16, 0.82), mFrame, w * 0.22, 0.42 + wallH + roofH * 1.15, -d * 0.18);
@@ -270,16 +287,16 @@ function addHut(x, z, w, h, d, rotY = 0) {
     const winY = 0.45 + wallH * 0.52;
     [-w * 0.24, w * 0.24].forEach(wx => {
         mk(new THREE.BoxGeometry(0.78, 0.92, 0.1), mFrame, wx, winY, d / 2 + 0.02);
-        mk(new THREE.BoxGeometry(0.56, 0.7, 0.12), mWindow, wx, winY, d / 2); // стекло утоплено за раму
-        mk(new THREE.BoxGeometry(0.06, 0.7, 0.03), mFrame, wx, winY, d / 2 + 0.055); // переплёт: окно из 4 стёкол
-        mk(new THREE.BoxGeometry(0.56, 0.06, 0.03), mFrame, wx, winY, d / 2 + 0.055);
+        mk(new THREE.BoxGeometry(0.56, 0.7, 0.08), mWindow, wx, winY, d / 2 + 0.08); // v101: стекло ПЕРЕД плитой рамы (было за ней — виднелась только белая плита)
+        mk(new THREE.BoxGeometry(0.06, 0.7, 0.03), mFrame, wx, winY, d / 2 + 0.125); // переплёт: окно из 4 стёкол
+        mk(new THREE.BoxGeometry(0.56, 0.06, 0.03), mFrame, wx, winY, d / 2 + 0.125);
     });
     mk(new THREE.BoxGeometry(0.1, 0.92, 0.78), mFrame, w / 2 + 0.02, winY, 0);
-    mk(new THREE.BoxGeometry(0.12, 0.7, 0.56), mWindow, w / 2, winY, 0);
-    mk(new THREE.BoxGeometry(0.03, 0.7, 0.06), mFrame, w / 2 + 0.055, winY, 0);
-    mk(new THREE.BoxGeometry(0.03, 0.06, 0.56), mFrame, w / 2 + 0.055, winY, 0);
+    mk(new THREE.BoxGeometry(0.08, 0.7, 0.56), mWindow, w / 2 + 0.08, winY, 0); // v101: стекло перед рамой и на боковой стене
+    mk(new THREE.BoxGeometry(0.03, 0.7, 0.06), mFrame, w / 2 + 0.125, winY, 0);
+    mk(new THREE.BoxGeometry(0.03, 0.06, 0.56), mFrame, w / 2 + 0.125, winY, 0);
 
-    mk(new THREE.BoxGeometry(1.4, 0.35, 1.1), mLog, 0, 0.32, d / 2 + 0.55);
+    mk(new THREE.BoxGeometry(1.4, 0.35, 1.1), logM, 0, 0.32, d / 2 + 0.55);
 
     scene.add(group);
     colliders.push(group);
@@ -307,7 +324,7 @@ hutCoords.forEach(h => addHut(...h));
 
 // Разрушаемые стога сена и деревянные бочки
 let blocks = [];
-const mHay = new THREE.MeshStandardMaterial({ color: 0x6e5a33, bumpMap: fieldMaps.bumpMap, bumpScale: 0.5, roughness: 1.0, envMapIntensity: 0.08 }); // v98: тёмная матовая солома вместо жёлтой пластмассы
+const mHay = new THREE.MeshStandardMaterial({ color: 0x63502c, bumpMap: fieldMaps.bumpMap, bumpScale: 0.5, roughness: 1.0, envMapIntensity: 0.04 }); // v101: солома темнее
 const mBarrel = new THREE.MeshStandardMaterial({ color: 0x5d3d24, roughness: 0.78, metalness: 0.18, envMapIntensity: 0.45 }); // v98: ржавое дерево темнее, без жёлтого блеска
 [mHay, mBarrel].forEach(applyAerialPerspective);
 function spawnBlocks() {
@@ -318,6 +335,7 @@ function spawnBlocks() {
         const mesh = new THREE.Mesh(geo, isHay ? mHay : mBarrel);
         mesh.position.set(p[0], getGroundY(p[0], p[2]) + 1.0, p[2]);
         mesh.castShadow = mesh.receiveShadow = true;
+        if (isHay) [-0.38, 0.38].forEach(by => { const band = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.045, 6, 20), mBarrel); band.rotation.x = Math.PI / 2; band.position.y = by; band.castShadow = true; mesh.add(band); }); // v101: перевязи — стог не гладкое ведро
         scene.add(mesh);
         return { mesh, size: isHay ? 1.5 : 1.15, vel: new THREE.Vector3(), angVel: new THREE.Vector3() };
     });
