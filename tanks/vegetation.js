@@ -29,8 +29,8 @@ function vegRnd() {
             tg.closePath(); tg.fill();
         }
         const shade = tg.createLinearGradient(0, 128, 0, 30);
-        shade.addColorStop(0, 'rgba(14, 24, 8, 0.42)'); // v98: корни всё ещё в тени, но не чёрные
-        shade.addColorStop(0.55, 'rgba(18, 26, 10, 0.10)'); // v98
+        shade.addColorStop(0, 'rgba(14, 24, 8, 0.24)'); // v99: тень корней тише — иначе вдали пучок слипался в тёмную коробку
+        shade.addColorStop(0.55, 'rgba(18, 26, 10, 0.06)'); // v99
         shade.addColorStop(1, 'rgba(18, 26, 10, 0)');
         tg.fillStyle = shade; tg.fillRect(0, 0, 128, 128);
     }
@@ -42,7 +42,7 @@ function vegRnd() {
             const base = pos.length / 3, w = 0.78, h = 0.50; // v98: шире и выше v97, но без прежних «колышков»
             pos.push(-ax * w / 2, 0, -az * w / 2, ax * w / 2, 0, az * w / 2, ax * w / 2, h, az * w / 2, -ax * w / 2, h, -az * w / 2);
             uv.push(0, 0, 1, 0, 1, 1, 0, 1);
-            col.push(0.48, 0.55, 0.40, 0.48, 0.55, 0.40, 1, 1, 1, 1, 1, 1); // v98: корни темнее вершин, но не чёрные (вершинный цвет)
+            col.push(0.62, 0.68, 0.50, 0.62, 0.68, 0.50, 1, 1, 1, 1, 1, 1); // v99: корни лишь чуть темнее вершин (вершинный цвет)
             idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
         }
         const g = new THREE.BufferGeometry();
@@ -52,7 +52,7 @@ function vegRnd() {
         g.setIndex(idx); g.computeVertexNormals();
         return g;
     })();
-    const bladeMat = new THREE.MeshStandardMaterial({ map: tuftTex, alphaTest: 0.22, side: THREE.DoubleSide, vertexColors: true, roughness: 1.0, metalness: 0, envMapIntensity: 0.2 }); // v98: alphaTest ниже — травинки не исчезают в мип-дале, оставляя одни тёмные корни
+    const bladeMat = new THREE.MeshStandardMaterial({ map: tuftTex, alphaTest: 0.30, side: THREE.DoubleSide, vertexColors: true, roughness: 1.0, metalness: 0, envMapIntensity: 0.2 }); // v99: alphaTest посередине — в мип-дали плашка не становится сплошной тёмной коробкой и не рассыпается в точки
     applyAerialPerspective(bladeMat);
 
     const COUNT = 6400; // v97: гуще
@@ -75,8 +75,8 @@ function vegRnd() {
         const y = getGroundY(x, z);
         e.set((vegRnd() - 0.5) * 0.35, vegRnd() * Math.PI, (vegRnd() - 0.5) * 0.35);
         q.setFromEuler(e);
-        const s = 0.72 + vegRnd() * 0.62; // v98: размер пучка, читаемый с камеры боя
-        sc.set(s, s * (0.85 + vegRnd() * 0.45), s);
+        const s = 0.62 + vegRnd() * 0.52; // v99: чуть мельче v98 — даль не лепится тёмными комками
+        sc.set(s, s * (0.8 + vegRnd() * 0.4), s);
         pv.set(x, y - 0.03, z);
         m4.compose(pv, q, sc);
         grass.setMatrixAt(placed, m4);
@@ -92,7 +92,7 @@ function vegRnd() {
 
 // --- Камыш по берегам речки: instanced конусы, в русле танк за ними прячется от глаз ---
 {
-    const reedGeo = new THREE.ConeGeometry(0.07, 1.15, 5);
+    const reedGeo = new THREE.ConeGeometry(0.09, 1.15, 5); // v99: толще и ниже — не бледные колья
     reedGeo.translate(0, 0.5, 0);
     const reedMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1.0, envMapIntensity: 0.3 });
     applyAerialPerspective(reedMat);
@@ -110,12 +110,12 @@ function vegRnd() {
         e.set((vegRnd() - 0.5) * 0.35, vegRnd() * Math.PI, (vegRnd() - 0.5) * 0.35);
         q.setFromEuler(e);
         const s = 0.7 + vegRnd() * 0.7;
-        sc.set(s, s * (0.9 + vegRnd() * 0.6), s);
+        sc.set(s, s * (0.55 + vegRnd() * 0.35), s); // v99: камыш ниже (был до 2.4 м)
         pv.set(px, getGroundY(px, pz) - 0.06, pz);
         m4.compose(pv, q, sc);
         reeds.setMatrixAt(i, m4);
-        if (vegRnd() < 0.22) col.setHSL(0.09, 0.28, 0.15 + vegRnd() * 0.07); // сухой камыш
-        else col.setHSL(0.20 + vegRnd() * 0.07, 0.24 + vegRnd() * 0.12, 0.10 + vegRnd() * 0.07); // v90: камыш темнее и суше на вид
+        if (vegRnd() < 0.18) col.setHSL(0.08, 0.3, 0.11 + vegRnd() * 0.05); // сухой камыш
+        else col.setHSL(0.23 + vegRnd() * 0.06, 0.38 + vegRnd() * 0.14, 0.08 + vegRnd() * 0.05); // v99: камыш темнее и зеленее — не светится бледным на солнце
         reeds.setColorAt(i, col);
     }
     reeds.receiveShadow = true;
@@ -204,10 +204,10 @@ scene.add(cloudGroup);
     // Солнце: аддитивный спрайт в направлении диска неба (значение цвета >1,
     // чтобы bloom давал настоящий ореол, а не плоский белый круг).
     const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: cloudTex, transparent: true, depthWrite: false, opacity: 0.55,
+        map: cloudTex, transparent: true, depthWrite: false, opacity: 0.32, // v99: гало солнца тише — не белый шар в небе и в отражении воды
         color: new THREE.Color(1.9, 1.05, 0.45), blending: THREE.AdditiveBlending // закат: оранжевое гало
     }));
     sunSprite.position.copy(sunDir).multiplyScalar(385);
-    sunSprite.scale.set(115, 115, 1); // вечер: большое тёплое пятно низкого солнца
+    sunSprite.scale.set(82, 82, 1); // v99: пятно солнца меньше
     skyDome.add(sunSprite);
 }
