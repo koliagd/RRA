@@ -201,7 +201,7 @@ function animate(now) {
     }
 
     for (let i = particles.length - 1; i >= 0; i--) {
-        const p = particles[i]; p.life -= dt; p.vel.y -= 20 * dt; p.mesh.position.addScaledVector(p.vel, dt); p.mesh.scale.setScalar(Math.max(0.01, p.life * 1.5));
+        const p = particles[i]; p.life -= dt; p.vel.y -= 20 * dt; p.mesh.position.addScaledVector(p.vel, dt); p.mesh.scale.setScalar(Math.max(0.03, p.life * 0.55)); // v90: частицы-спрайты (был бокс 0.25)
         if (p.life <= 0) { scene.remove(p.mesh); particles.splice(i, 1); }
     }
 

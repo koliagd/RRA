@@ -42,7 +42,7 @@ function vegRnd() {
         pv.set(x, y - 0.03, z);
         m4.compose(pv, q, sc);
         grass.setMatrixAt(placed, m4);
-        col.setHSL(0.23 + vegRnd() * 0.06, 0.30 + vegRnd() * 0.18, 0.13 + vegRnd() * 0.10);
+        col.setHSL(0.23 + vegRnd() * 0.06, 0.22 + vegRnd() * 0.12, 0.11 + vegRnd() * 0.08); // v90: трава спокойнее, меньше неона
         grass.setColorAt(placed, col);
         placed++;
     }
@@ -77,7 +77,7 @@ function vegRnd() {
         m4.compose(pv, q, sc);
         reeds.setMatrixAt(i, m4);
         if (vegRnd() < 0.22) col.setHSL(0.09, 0.28, 0.15 + vegRnd() * 0.07); // сухой камыш
-        else col.setHSL(0.20 + vegRnd() * 0.07, 0.32 + vegRnd() * 0.16, 0.12 + vegRnd() * 0.11);
+        else col.setHSL(0.20 + vegRnd() * 0.07, 0.24 + vegRnd() * 0.12, 0.10 + vegRnd() * 0.07); // v90: камыш темнее и суше на вид
         reeds.setColorAt(i, col);
     }
     reeds.receiveShadow = true;

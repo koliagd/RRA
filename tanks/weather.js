@@ -194,7 +194,7 @@ function updateSplashes(dt) {
 // настоящие отражения танков/избушек/неба. Рябь от дождя — процедурный шум в UV,
 // отражение смешивается по Френелю, края луж мягко растворяются в мокрую землю.
 const WATER_Y = -0.32;
-const reflectionRT = new THREE.WebGLRenderTarget(isCoarseWeather ? 512 : 768, isCoarseWeather ? 512 : 768, {
+const reflectionRT = new THREE.WebGLRenderTarget(isCoarseWeather ? 512 : 1024, isCoarseWeather ? 512 : 1024, { // v90: десктоп-отражение 1024² (был 768) — резче; мобильные 512 как были
     minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
     type: (typeof HDR_OK !== 'undefined' && HDR_OK) ? THREE.HalfFloatType : THREE.UnsignedByteType
 });
