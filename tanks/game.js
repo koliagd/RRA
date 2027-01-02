@@ -34,7 +34,7 @@ const rangeEl = document.getElementById('reticle-range');
 const msgEl = document.getElementById('msg'), msgTitleEl = document.getElementById('msg-title'),
     msgDescEl = document.getElementById('msg-desc'), msgBtnEl = document.getElementById('msg-btn');
 const snipeBtnEl = document.getElementById('snipe-btn');
-const _aimDir = new THREE.Vector3(), _aimFar = new THREE.Vector3();
+const _aimDir = new THREE.Vector3(), _aimFar = new THREE.Vector3(), _cone = new THREE.Vector3(); // v88: _cone — отдельный scratch конус-захвата: _aimFar алиасится в currentAimPt при промахе луча, конус его портил
 var reticleLockTank = null; // танк под прицелом прямо сейчас (выстрел игрока по нему — гарантированный)
 var currentAimPt = null; // точка луча прицела: выстрел игрока сводится точно в неё
 const _h1 = new THREE.Vector3(), _h2 = new THREE.Vector3(), _h3 = new THREE.Vector3(), _h4 = new THREE.Vector3();
@@ -114,8 +114,8 @@ function animate(now) {
     }
     if (!lockTank) for (const e of enemies) { // v86: прицел визуально на враге, но луч прошёл мимо узкой башни/ствола (первый хит — изба/дерево/земля за ним): захват по близости к лучу, иначе выстрел уходит в точку за врагом и взрывается рядом
         if (!e.alive) continue;
-        _aimFar.subVectors(e.pos, camera.position); _aimFar.y += 0.9;
-        const along = _aimFar.dot(_aimDir);
+        _cone.subVectors(e.pos, camera.position); _cone.y += 0.9;
+        const along = _cone.dot(_aimDir);
         if (along < 3 || (hit && along > hit.distance + 6)) continue;
         const dx = e.pos.x - (camera.position.x + _aimDir.x * along);
         const dy = (e.pos.y + 0.9) - (camera.position.y + _aimDir.y * along);
