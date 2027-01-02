@@ -118,7 +118,7 @@ function makeNoisePuffTexture() { // v93: неровный дым/пыль вм�
             let a = 0;
             for (const b of blobs) { const dx = x - b[0], dy = y - b[1]; a += b[3] * Math.exp(-(dx * dx + dy * dy) / (2 * b[2] * b[2])); }
             const d = Math.hypot(x - 64, y - 64), edge = Math.max(0, 1 - Math.pow(d / 62, 2));
-            const al = Math.min(1, Math.max(0, (a - 0.30) * 1.9)) * edge;
+            const al = Math.min(1, Math.max(0, (a - 0.42) * 1.5)) * edge; // v94: мягче и разреженнее — раньше noise-дым читался плотнее круглого glow
             const o = (y * 128 + x) * 4;
             img.data[o] = 255; img.data[o + 1] = 255; img.data[o + 2] = 255; img.data[o + 3] = Math.min(1, al) * 255;
         }
@@ -204,17 +204,17 @@ function spawnMuzzleFlash(pos, dir) {
     spawnFxSprite(pos, { color: new THREE.Color(0xffffff).multiplyScalar(2.2), size: 0.8, life: 0.05, opacity: 0.95 });
     spawnMuzzleCone(pos, dir);
     const smokePos = pos.clone().addScaledVector(dir, 0.7); smokePos.y += 0.2;
-    spawnFxSprite(smokePos, { map: noiseTex || undefined, color: 0xcfc8bb, size: 0.9, life: 0.55, opacity: 0.32, additive: false, grow: 2.0, vel: dir.clone().multiplyScalar(2.2).add(new THREE.Vector3(0, 1, 0)) });
-    spawnFxSprite(smokePos.clone().add(new THREE.Vector3(0, 0.35, 0)), { map: noiseTex || undefined, color: 0xb9b2a4, size: 1.2, life: 0.9, opacity: 0.22, additive: false, grow: 2.4, vel: dir.clone().multiplyScalar(1.1).add(new THREE.Vector3(0, 1.3, 0)) }); // медленное облачко пара/дыма (в дождь — пар)
+    spawnFxSprite(smokePos, { map: noiseTex || undefined, color: 0xcfc8bb, size: 0.8, life: 0.5, opacity: 0.24, additive: false, grow: 1.7, vel: dir.clone().multiplyScalar(2.2).add(new THREE.Vector3(0, 1, 0)) });
+    spawnFxSprite(smokePos.clone().add(new THREE.Vector3(0, 0.35, 0)), { map: noiseTex || undefined, color: 0xb9b2a4, size: 1.0, life: 0.8, opacity: 0.16, additive: false, grow: 2.0, vel: dir.clone().multiplyScalar(1.1).add(new THREE.Vector3(0, 1.3, 0)) }); // медленное облачко пара/дыма (в дождь — пар)
     { // дымовое кольцо: пучки расходятся кольцом перпендикулярно стволу
         const up = Math.abs(dir.y) > .9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
         const u = new THREE.Vector3().crossVectors(dir, up).normalize();
         const v = new THREE.Vector3().crossVectors(dir, u).normalize();
-        for (let i = 0; i < 7; i++) {
-            const a = i / 7 * Math.PI * 2 + Math.random() * .4;
+        for (let i = 0; i < 5; i++) { // v94: кольцо дыма жиже
+            const a = i / 5 * Math.PI * 2 + Math.random() * .4;
             const off = u.clone().multiplyScalar(Math.cos(a)).addScaledVector(v, Math.sin(a));
             const pp = smokePos.clone().addScaledVector(off, .38);
-            spawnFxSprite(pp, { map: noiseTex || undefined, color: 0xd8d0c0, size: .45 + Math.random() * .3, life: .5 + Math.random() * .25, opacity: .3, additive: false, grow: 2.8, vel: dir.clone().multiplyScalar(2.6).addScaledVector(off, 1.7).add(new THREE.Vector3(0, .7, 0)) });
+            spawnFxSprite(pp, { map: noiseTex || undefined, color: 0xd8d0c0, size: .38 + Math.random() * .22, life: .45 + Math.random() * .2, opacity: .22, additive: false, grow: 2.2, vel: dir.clone().multiplyScalar(2.6).addScaledVector(off, 1.7).add(new THREE.Vector3(0, .7, 0)) });
         }
     }
     { // v93: выстрел у земли поднимает пыль вдоль поверхности
@@ -223,10 +223,10 @@ function spawnMuzzleFlash(pos, dir) {
             const rM = new THREE.Vector3(dir.z, 0, -dir.x);
             if (rM.lengthSq() > 1e-6) {
                 rM.normalize();
-                for (let i = 0; i < 5; i++) {
+                for (let i = 0; i < 3; i++) { // v94: наземной пыли от выстрела меньше
                     const pp = pos.clone().addScaledVector(dir, 1 + i * 0.7).addScaledVector(rM, (i % 2 ? 1 : -1) * (0.6 + i * 0.25));
                     pp.y = gyM + 0.35;
-                    spawnFxSprite(pp, { map: noiseTex || undefined, color: 0xa08b68, size: 0.8 + i * 0.18, life: 1.1 + Math.random() * 0.5, opacity: 0.26, additive: false, grow: 3, rotation: Math.random() * 6.28, vel: rM.clone().multiplyScalar((i % 2 ? 1 : -1) * (1 + i * 0.4)).addScaledVector(dir, 0.5).add(new THREE.Vector3(0, 0.6, 0)) });
+                    spawnFxSprite(pp, { map: noiseTex || undefined, color: 0xa08b68, size: 0.65 + i * 0.12, life: 0.8 + Math.random() * 0.35, opacity: 0.16, additive: false, grow: 2.2, rotation: Math.random() * 6.28, vel: rM.clone().multiplyScalar((i % 2 ? 1 : -1) * (1 + i * 0.4)).addScaledVector(dir, 0.5).add(new THREE.Vector3(0, 0.6, 0)) });
                 }
             }
         }
@@ -272,7 +272,7 @@ function updateDamageSmoke(dt) { // дым и огонь у подбитых т�
             const p = t.pos.clone(); p.y += 1.5 + Math.random() * .5;
             p.x += (Math.random() - 0.5) * 1.4; p.z += (Math.random() - 0.5) * 1.8;
             const col = new THREE.Color(0x9a938a).lerp(new THREE.Color(0x2e2a26), Math.min(1, (1 - frac) * 1.3));
-            spawnFxSprite(p, { map: noiseTex || undefined, color: col, size: heavy ? 1.3 + Math.random() : .9 + Math.random() * .5, life: heavy ? 1.2 + Math.random() * .6 : .8 + Math.random() * .4, opacity: heavy ? .5 : .34, additive: false, grow: 2.4, vel: new THREE.Vector3((Math.random() - 0.5) * .8, heavy ? 2.6 + Math.random() : 1.6 + Math.random() * .6, (Math.random() - 0.5) * .8) });
+            spawnFxSprite(p, { map: noiseTex || undefined, color: col, size: heavy ? 1.0 + Math.random() * .7 : .75 + Math.random() * .35, life: heavy ? 1.1 + Math.random() * .5 : .75 + Math.random() * .35, opacity: heavy ? .38 : .26, additive: false, grow: 2.0, vel: new THREE.Vector3((Math.random() - 0.5) * .8, heavy ? 2.6 + Math.random() : 1.6 + Math.random() * .6, (Math.random() - 0.5) * .8) });
             if (burning && Math.random() < .75) { // язычки пламени из моторного отсека
                 const fp = p.clone(); fp.y += .2;
                 spawnFxSprite(fp, { color: new THREE.Color(0xff8b3d).multiplyScalar(1.9), size: .8 + Math.random() * .5, life: .28 + Math.random() * .15, opacity: .95, vel: new THREE.Vector3(0, 2.2 + Math.random(), 0) });
@@ -307,10 +307,10 @@ function spawnExplosion(pos, power) {
         const sp = base.clone(); sp.y += (0.8 + i * 1.1) * power;
         spawnFxSprite(sp, { map: noiseTex || undefined, color: 0x6f665b, size: (1.3 + i * .5) * power, life: 1.3 + i * .4, opacity: .26, additive: false, grow: 2.6, vel: new THREE.Vector3((Math.random() - 0.5) * 1.2, 2.4 + Math.random() * 1.4, (Math.random() - 0.5) * 1.2) });
     }
-    for (let i = 0; i < 5; i++) { // v93: оседающая пыль у земли — долго расходится и тает, а не исчезает разом
+    for (let i = 0; i < 3; i++) { // v93/v94: оседающая пыль у земли — реже и прозрачнее — долго расходится и тает, а не исчезает разом
         const dp = base.clone(), a = Math.random() * 6.28;
         dp.x += Math.cos(a) * (0.8 + Math.random()); dp.z += Math.sin(a) * (0.8 + Math.random()); dp.y = Math.max(0.25, base.y - 0.4);
-        spawnFxSprite(dp, { map: noiseTex || undefined, color: 0x9a8a72, size: (1 + i * 0.25) * power, life: 1.6 + Math.random() * 0.7, opacity: 0.24, additive: false, grow: 3, rotation: Math.random() * 6.28, vel: new THREE.Vector3(Math.cos(a) * 0.8, 0.7, Math.sin(a) * 0.8) });
+        spawnFxSprite(dp, { map: noiseTex || undefined, color: 0x9a8a72, size: (0.85 + i * 0.2) * power, life: 1.2 + Math.random() * 0.5, opacity: 0.16, additive: false, grow: 2.2, rotation: Math.random() * 6.28, vel: new THREE.Vector3(Math.cos(a) * 0.8, 0.7, Math.sin(a) * 0.8) });
     }
     pulseFlashLight(base, 3.4 * power, 0xff9040, 0.3);
     shakeForWorldPos(base, 0.28 * power);
@@ -424,21 +424,21 @@ function updateTracks(dt) {
             let surfF = 0.75;
             { const wiD = (typeof waterInfoAt !== 'undefined') ? waterInfoAt(t.pos.x, t.pos.z) : null; if (wiD && wiD.depth > 0.05) surfF = 0; else if (wiD && wiD.depth > 0.005) surfF = 1.25; }
             if (surfF > 0 && (spd > 1.2 || yawRate > 0.7)) { // v93: пыль гуще при разгоне/развороте, почти нет на мокром; комья и клочья травы при манёвре
-                t._dustAcc = (t._dustAcc || 0) + dt * (spd * 0.5 + yawRate * 2.4 + Math.max(0, accel) * 0.3) * surfF * (0.7 + maneuver * 0.7);
+                t._dustAcc = (t._dustAcc || 0) + dt * (spd * 0.38 + yawRate * 1.7 + Math.max(0, accel) * 0.22) * surfF * (0.45 + maneuver * 0.4); // v94: пыли заметно меньше
                 const sn = Math.min(1, spd / 11);
                 while (t._dustAcc >= 1) {
                     t._dustAcc -= 1;
                     const side = Math.random() < .5 ? -1 : 1;
                     const p = t.pos.clone().addScaledVector(f2, -1.8 + Math.random() * 3.4).addScaledVector(r2, side * off2);
                     p.y = getGroundY(p.x, p.z) + .3;
-                    spawnFxSprite(p, { map: noiseTex || undefined, color: 0xa8946f, size: .6 + Math.random() * .5 + sn * .4, life: .6 + Math.random() * .5, opacity: .15 + sn * .18, additive: false, grow: 2.0, rotation: Math.random() * 6.28, vel: r2.clone().multiplyScalar(side * (.7 + Math.random())).addScaledVector(f2, -.3 - Math.random() * .6).add(new THREE.Vector3(0, .7 + Math.random() * .9, 0)) });
+                    spawnFxSprite(p, { map: noiseTex || undefined, color: 0xa8946f, size: .5 + Math.random() * .35 + sn * .25, life: .5 + Math.random() * .4, opacity: .10 + sn * .12, additive: false, grow: 1.6, rotation: Math.random() * 6.28, vel: r2.clone().multiplyScalar(side * (.7 + Math.random())).addScaledVector(f2, -.3 - Math.random() * .6).add(new THREE.Vector3(0, .7 + Math.random() * .9, 0)) });
                     if (Math.random() < 0.25 + maneuver * 0.45) spawnParticles(p, 0x6e5a41, 1, 2.5); // комья земли из-под гусениц
                     if (surfF < 1.1 && Math.random() < 0.25 + maneuver * 0.3) spawnFxSprite(p, { map: noiseTex || undefined, color: 0x5f7d3c, size: .28, life: .5, opacity: .8, additive: false, vel: f2.clone().multiplyScalar(-1 - Math.random()).add(new THREE.Vector3(0, 1.6 + Math.random(), 0)) }); // клочья травы
                 }
             }
             { // v93: выхлоп по нагрузке — дымка на холостых, тёмный дым при разгоне/развороте, редкие хлопки пламени
                 const load = Math.min(1, Math.max(0, accel) * 0.14 + yawRate * 0.4 + (t.hp < t.specs.hp * 0.5 ? 0.45 : 0) + (spd > 1 ? 0.2 : 0));
-                t._exhAcc = (t._exhAcc || 0) + dt * (0.7 + load * 4.2);
+                t._exhAcc = (t._exhAcc || 0) + dt * (0.35 + load * 2.6); // v94: выхлопа вдвое меньше
                 while (t._exhAcc >= 1) {
                     t._exhAcc -= 1;
                     t._exhSide = (t._exhSide || 1) * -1;
@@ -446,7 +446,7 @@ function updateTracks(dt) {
                     const ep = t.pos.clone().addScaledVector(r2, es * (off2 + 0.12)).addScaledVector(f2, -(t.hitHalf ? t.hitHalf.z : 1.8) + 0.75);
                     ep.y = t.pos.y + 0.98;
                     const col = new THREE.Color(0xb8b2a6).lerp(new THREE.Color(0x3a352f), load);
-                    spawnFxSprite(ep, { map: noiseTex || undefined, color: col, size: .45 + load * .65 + Math.random() * .2, life: .7 + load * .7, opacity: .16 + load * .26, additive: false, grow: 2.2, rotation: Math.random() * 6.28, vel: f2.clone().multiplyScalar(-1.2 - load * 2.2).addScaledVector(r2, es * 0.4).add(new THREE.Vector3(0, .9 + load * .8, 0)) });
+                    spawnFxSprite(ep, { map: noiseTex || undefined, color: col, size: .38 + load * .45 + Math.random() * .15, life: .55 + load * .5, opacity: .10 + load * .16, additive: false, grow: 1.8, rotation: Math.random() * 6.28, vel: f2.clone().multiplyScalar(-1.2 - load * 2.2).addScaledVector(r2, es * 0.4).add(new THREE.Vector3(0, .9 + load * .8, 0)) });
                     if (load > 0.55 && Math.random() < 0.3) { spawnFxSprite(ep, { color: new THREE.Color(0xff8b3d).multiplyScalar(2), size: .5, life: .12, opacity: .9, vel: f2.clone().multiplyScalar(-1.5).add(new THREE.Vector3(0, 0.8, 0)) }); pulseFlashLight(ep, 1.1, 0xff9040, .1); }
                 }
             }
