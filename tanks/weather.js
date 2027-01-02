@@ -230,49 +230,28 @@ function makeWaterMaterial(baseRefl, edgeFade) {
         transparent: true, depthWrite: false,
         uniforms: {
             tReflect: waterShared.tReflect, uTexMatrix: waterShared.uTexMatrix, uTime: waterShared.uTime, uPlaneY: waterShared.uPlaneY, uTanks: waterShared.uTanks,
-            uBaseRefl: { value: baseRefl }, uEdgeFade: { value: edgeFade }, uWaveAmp: { value: edgeFade > 1.5 ? 0.15 : 0.0 }, // v77: только река — шумные валы (fbm), лужи плоские
-            uFogColor: { value: new THREE.Color(0x8a7a66) }
+            uBaseRefl: { value: baseRefl }, uEdgeFade: { value: edgeFade }, uFogColor: { value: new THREE.Color(0x8a7a66) }
         },
         vertexShader: `
             uniform mat4 uTexMatrix;
-            uniform float uPlaneY, uTime, uWaveAmp, uEdgeFade;
+            uniform float uPlaneY;
             varying vec3 vWorldPos;
             varying vec4 vProj;
             varying vec2 vUv;
-            varying float vSwell;
-            float vhash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-            float vnoise(vec2 p) {
-                vec2 i = floor(p), f = fract(p);
-                f = f * f * (3.0 - 2.0 * f);
-                return mix(mix(vhash(i), vhash(i + vec2(1.0, 0.0)), f.x),
-                           mix(vhash(i + vec2(0.0, 1.0)), vhash(i + vec2(1.0, 1.0)), f.x), f.y);
-            }
-            float vfbm(vec2 p) {
-                float v = 0.0, a = 0.5;
-                for (int i = 0; i < 4; i++) { v += a * vnoise(p); p = p * 2.03 + vec2(17.3, 9.1); a *= 0.5; }
-                return v;
-            }
-            float waveH(vec2 xz, float t) { // v77: шумное поле высот вместо синусов — гребни ломаные, поперечных баров-полос нет
-                vec2 p = xz * 0.14 + vec2(-t * 0.126, t * 0.018); // пятна ~7 м, дрейф вниз по течению ~0.9 м/с (как фрагментная рябь)
-                float h = vfbm(p);
-                float h2 = vfbm(p * 2.4 + 13.1); // мелкий рельеф поверх крупных валов
-                return ((h - 0.5) * 2.0 + (h2 - 0.5) * 0.7) * uWaveAmp;
-            }
             void main() {
                 vUv = uv;
                 vec4 wp = modelMatrix * vec4(position, 1.0);
                 // v76: вершинного смещения от танков НЕТ (оно было во всех полосатых версиях) — реакция на танк только во фрагменте.
-                // Поднимающаяся волна — шумное поле высот (vfbm), дрейфующее вниз по течению: ломаные гребни, без синусных баров.
+                // Волна «поднимается» виртуальной высотой во фрагментном шейдере — вершины неподвижны.
                 // шага 1: с ней полос не было. Проекцию считаем от неподвижной поверхности (отражение
                 // стабильно), волну добавляем только в финальную позицию. Реакция на танк — фрагментный шейдер.
                 vec4 rp = wp;
                 rp.y = 2.0 * uPlaneY - wp.y;
                 vProj = uTexMatrix * rp;
                 vWorldPos = wp.xyz;
-                float env = pow(max(sin(uv.x * 3.14159), 0.0), 1.5); // середина реки ходит волнами, у берегов тихо
-                float wh = waveH(wp.xz, uTime) * env; // v77: шумные валы; vSwell — та же высота во фрагментный шейдер (блики синхронно)
-                vSwell = wh;
-                wp.y += wh;
+                // v78 ОТКАТ: вершинного смещения нет вообще — с ним полосы были в КАЖДОЙ версии
+                // (синус v72/v76, плотная сетка v74, шум v77), без него — никогда (v71/v75).
+                // «Поднятие» волны теперь делает фрагментный шейдер (виртуальная высота swellVis).
                 gl_Position = projectionMatrix * viewMatrix * wp;
             }
         `,
@@ -284,7 +263,6 @@ function makeWaterMaterial(baseRefl, edgeFade) {
             varying vec3 vWorldPos;
             varying vec4 vProj;
             varying vec2 vUv;
-            varying float vSwell;
             float whash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
             float wnoise(vec2 p) {
                 vec2 i = floor(p), f = fract(p);
@@ -320,6 +298,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 float e2 = 0.35;
                 grad += vec2(wfbm(baseP2 + vec2(e2, 0.0)) - c0, wfbm(baseP2 + vec2(0.0, e2)) - c0) / e2 * 0.55;
                 waveN = clamp(waveN + (c0 - 0.5) * 1.1, -1.3, 1.3);
+                float swellVis = (n0 - 0.5) * 1.6 + (c0 - 0.5) * 0.7; // виртуальная высота гребней: река «поднимается» шейдингом, вершины плоские
                 // Дождевая рябь: кольца ячеек, разбитые шумом по фазе и амплитуде (не ровная сетка)
                 vec2 cell = fract(wp.xz * 1.35 + vec2(uTime * 0.11, uTime * 0.08)) - 0.5;
                 float ring = sin(length(cell) * 26.0 - uTime * 6.5 + n0 * 7.0) * 0.5 + 0.5;
@@ -375,13 +354,13 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 vec3 Rr = normalize(vec3(-V.x, abs(V.y), -V.z));
                 vec3 skyFallback = mix(vec3(0.52, 0.42, 0.32), vec3(0.15, 0.18, 0.28), pow(clamp(Rr.y, 0.0, 1.0), 0.55)); // вечернее небо в отражении
                 refl = mix(skyFallback, refl, edgeF);
-                refl *= clamp(0.84 + waveN * 0.34 + grad.x * 0.30 + grad.y * 0.20 + vSwell * 0.9, 0.45, 1.55); // +vSwell: гребни геометрии светятся синхронно // блики по склонам волн — контрастнее
+                refl *= clamp(0.84 + waveN * 0.34 + grad.x * 0.30 + grad.y * 0.20 + swellVis * 0.22, 0.45, 1.55); // +swellVis: гребни виртуальной волны светятся, впадины темнеют — блики по склонам волн
                 float fres = pow(1.0 - max(V.y, 0.0), 3.0);
                 float reflective = clamp(uBaseRefl + (0.95 - uBaseRefl) * fres, 0.0, 0.95);
                 vec3 deep = vec3(0.030, 0.034, 0.026);
                 float patchN = (wnoise(wp.xz * 0.32 + 4.7) - 0.5) * 2.0; // грязевые пятна тоже шумом, не синусами
                 deep *= 0.86 + 0.20 * patchN; // пятна светлее/темнее: поверхность не монотонная (имя не patch: это ключевое слово GLSL ES 3.0)
-                deep *= 0.88 + 0.26 * waveN + vSwell * 0.55; // рельеф волн (фрагмент + геометрия) виден и там, где отражение слабое
+                deep *= 0.88 + 0.26 * waveN + swellVis * 0.12; // рельеф волн виден и там, где отражение слабое
                 float alpha = 0.82;
                 if (uEdgeFade > 0.5 && uEdgeFade < 1.5) {
                     float d = length(vUv - 0.5) * 2.0;
@@ -476,7 +455,7 @@ for (const pd of puddleData) {
 
 // Речка: лента воды по руслу. Уровень — дно осевой линии + 0.55 м, края уходят под берега.
 const riverMesh = (() => {
-    const SEG = 240, ACROSS = 8, HW = 8.5; // v77: вдоль 0.75 м, поперёк 2.1 м — шумные пятна ~7 м сэмплируются ≥3 точками в обе стороны
+    const SEG = 90, ACROSS = 1, HW = 8.5; // v78 откат: буквальная лента v71/v75 (2 вершины на ряд) — единственная подтверждённо без полос
     const pos = [], uv = [], idx = [];
     for (let i = 0; i <= SEG; i++) {
         const x = -90 + 180 * i / SEG;
