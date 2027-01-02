@@ -256,12 +256,12 @@ function stampTracks(t) { // отпечаток под обе гусеницы �
         if (trackPatches.length >= 700) { const old = trackPatches.shift(); scene.remove(old.mesh); old.mesh.material.dispose(); }
         const gy = getGroundY(t.pos.x + right.x * s * off - fwd.x * 1.2, t.pos.z + right.z * s * off - fwd.z * 1.2);
         const p = t.pos.clone().addScaledVector(right, s * off).addScaledVector(fwd, -1.2);
-        const wy2 = riverWaterY(p.x, p.z);
-        const inRiver = wy2 - gy > 0.08; // в реке след — на поверхности воды (вспенившийся грунт), не серые прямоугольники на дне
-        const baseOp = inRiver ? .24 : .38;
-        const mat = new THREE.MeshBasicMaterial({ color: inRiver ? 0x3a352b : 0x2b241c, transparent: true, opacity: baseOp, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+        const wi = (typeof waterInfoAt !== 'undefined') ? waterInfoAt(p.x, p.z) : { depth: riverWaterY(p.x, p.z) - gy };
+        if (wi.depth > 0.05) continue; // v82: в воде следов гусениц нет — вода их уносит; раньше тут лежали серые прямоугольники-«рисунок» на поверхности
+        const baseOp = .38;
+        const mat = new THREE.MeshBasicMaterial({ color: 0x2b241c, transparent: true, opacity: baseOp, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
         const m = new THREE.Mesh(trackGeo, mat);
-        p.y = inRiver ? wy2 + .03 : gy + .04;
+        p.y = gy + .04;
         m.position.copy(p); m.rotation.y = t.yaw; m.renderOrder = 1;
         scene.add(m);
         trackPatches.push({ mesh: m, life: 0, maxLife: 26, base: baseOp });
