@@ -366,7 +366,7 @@ function makeWaterMaterial(baseRefl, edgeFade) {
                 float alpha = 0.82;
                 if (uEdgeFade > 0.5 && uEdgeFade < 1.5) {
                     float d = length(vUv - 0.5) * 2.0;
-                    float ef = smoothstep(1.05, 0.62, d); // широкий мягкий край неровной геометрии лужи
+                    float ef = smoothstep(1.12, 0.45, d); // v102: край лужи растворяется плавно и широко
                     alpha *= ef;
                     deep *= mix(0.55, 1.0, ef); // тёмная мокрая кромка
                 } else if (uEdgeFade > 1.5) {
@@ -415,6 +415,8 @@ for (let i = 0; i < 44; i++) {
     {
         const seed = Math.random() * 100;
         const pa = pg.attributes.position;
+        const uvA = pg.attributes.uv;
+        for (let vi = 0; vi < pa.count; vi++) uvA.setXY(vi, pa.getX(vi) / (rad * 2) + 0.5, pa.getY(vi) / (rad * 2) + 0.5); // v102: UV от ИСХОДНОГО круга — край шейдера совпадает с геометрией при любом смещении обода
         for (let vi = 0; vi < pa.count; vi++) {
             const vx = pa.getX(vi), vy = pa.getY(vi);
             const rr = Math.hypot(vx, vy);
@@ -425,8 +427,6 @@ for (let i = 0; i < 44; i++) {
                 pa.setXY(vi, Math.cos(ang) * nr, Math.sin(ang) * nr);
             }
         }
-        const uvA = pg.attributes.uv;
-        for (let vi = 0; vi < pa.count; vi++) uvA.setXY(vi, pa.getX(vi) / (rad * 2) + 0.5, pa.getY(vi) / (rad * 2) + 0.5);
         pa.needsUpdate = true; uvA.needsUpdate = true;
     }
     const p = new THREE.Mesh(pg, mPuddle);

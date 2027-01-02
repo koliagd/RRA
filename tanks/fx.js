@@ -93,8 +93,8 @@ function makeDropletTexture() { // капля: вытянутое яркое я�
     try {
         const c = document.createElement('canvas'); c.width = c.height = 64;
         const ctx = c.getContext('2d'); const img = ctx.createImageData(64, 64);
-        const blobs = [[0, 0, 20, 7, 1.0]];
-        for (let i = 0; i < 7; i++) blobs.push([(Math.random() - .5) * 1.1, (Math.random() - .5) * 1.2, 60 + Math.random() * 60, 6, .35 + Math.random() * .4]);
+        const blobs = [[0, 0, 52, 22, 1.0]]; // v102: ядро капли уже и плотнее — спрайт читается каплей, а не мягким шаром
+        for (let i = 0; i < 9; i++) blobs.push([(Math.random() - .5) * 1.3, (Math.random() - .5) * 1.4, 130 + Math.random() * 130, 26, .3 + Math.random() * .35]); // v102: спутники — мелкие точки вокруг
         for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
             const u = (x - 31.5) / 32, v = (y - 31.5) / 32;
             let a = 0;
@@ -347,14 +347,14 @@ const trackRibbonFrag = [
  ' float berm = smoothstep(0.5, 0.85, across) * (1.0 - smoothstep(0.85, 1.0, across));',
  ' float edgeSide = u < 0.5 ? -1.0 : 1.0;',
  ' float light = 0.82 - 0.28 * center + berm * (0.18 + 0.5 * edgeSide * vInfo.w);',
- ' float bars = 0.55 + 0.45 * sin(v * 46.0);',
- ' float churn = 0.65 + 0.35 * hash12(floor(vec2(u * 4.0, v * 22.0)));',
- ' float tread = mix(bars, churn, vInfo.y * 0.8);',
+ ' float bars = 0.82 + 0.18 * sin(v * 46.0);', // v102: траки лишь намечены — без резкого повторяющегося рисунка
+ ' float churn = 0.72 + 0.28 * hash12(floor(vec2(u * 3.0, v * 7.0)));', // v102: комки крупнее и мягче
+ ' float tread = mix(bars, churn, vInfo.y * 0.8) * (0.70 + 0.45 * hash12(floor(vec2(u * 2.0, v * 3.5))));', // v102: пятна разрывов вдоль следа
  ' vec3 col = mix(vec3(0.145, 0.12, 0.095), vec3(0.24, 0.20, 0.15), tread) * light;',
  ' col *= 1.0 - 0.10 * vInfo.z;',
  ' float alpha = (0.32 + 0.38 * center + 0.18 * berm) * tread;',
- ' alpha *= smoothstep(1.0, 0.78, across);',
- ' gl_FragColor = vec4(col, alpha * fade * 0.9);',
+ ' alpha *= smoothstep(1.0, 0.55, across);', // v102: боковые края следа растворяются шире
+ ' gl_FragColor = vec4(col, alpha * fade * 0.75);', // v102: след в целом мягче во времени и по плотности
  '}'
 ].join('\n');
 function makeTrackRibbonMesh() {
@@ -493,14 +493,14 @@ function updateTracks(dt) {
                 const f3 = new THREE.Vector3(Math.sin(t.yaw), 0, Math.cos(t.yaw));
                 const r3 = new THREE.Vector3(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
                 const hullHalf = t.hitHalf ? Math.max(1.3, t.hitHalf.x + .35) : 1.6;
-                const spray = (pp, vel, size, op, life) => spawnFxSprite(pp, { map: dropletTex || undefined, color: 0xe2eef4, size, life, opacity: op, additive: false, grow: .45, gravY: -9, vel }); // v99: капли мельче, без роста в белые шары
+                const spray = (pp, vel, size, op, life) => spawnFxSprite(pp, { map: dropletTex || undefined, color: 0xcfe0ea, size, life, opacity: op, additive: false, grow: .25, gravY: -9, vel }); // v102: капли воды мелкие и полупрозрачные — блуму не за что взяться
                 if (inWater && !t._inWater) { // въехали в воду — всплеск каплями
                     t._inWater = true; t._wadeAcc = 0; t._idleSplashAcc = 0;
                     for (let k = 0; k < 12; k++) {
                         const side3 = k % 2 ? 1 : -1;
                         const pp = t.pos.clone().addScaledVector(f3, -2 + Math.random() * 4).addScaledVector(r3, side3 * (hullHalf + .15));
                         pp.y = wy + 0.1;
-                        spray(pp, r3.clone().multiplyScalar(side3 * (1.2 + Math.random() * 1.6)).addScaledVector(f3, (Math.random() - .4) * 1.2).add(new THREE.Vector3(0, 2 + Math.random() * 1.6, 0)), .27 + Math.random() * .2, .7, .45 + Math.random() * .25); // v99
+                        spray(pp, r3.clone().multiplyScalar(side3 * (1.2 + Math.random() * 1.6)).addScaledVector(f3, (Math.random() - .4) * 1.2).add(new THREE.Vector3(0, 2 + Math.random() * 1.6, 0)), .14 + Math.random() * .1, .5, .45 + Math.random() * .25); // v102
                     }
                 }
                 if (!inWater) { t._inWater = false; t._wadeAcc = 0; t._idleSplashAcc = 0; }
@@ -513,13 +513,13 @@ function updateTracks(dt) {
                             if (Math.random() < .25) continue;
                             const pp = t.pos.clone().addScaledVector(f3, -2.1 + Math.random() * 4.2).addScaledVector(r3, side3 * (hullHalf + .1 + Math.random() * .3));
                             pp.y = wy + 0.1;
-                            spray(pp, r3.clone().multiplyScalar(side3 * (1.1 + Math.random() * 1.4 + sn3 * 1.2)).addScaledVector(f3, -.4 - Math.random() * .6).add(new THREE.Vector3(0, 1.7 + Math.random() * 1.6 + sn3 * .9, 0)), .24 + Math.random() * .22 + sn3 * .14, .65, .4 + Math.random() * .25); // v99
+                            spray(pp, r3.clone().multiplyScalar(side3 * (1.1 + Math.random() * 1.4 + sn3 * 1.2)).addScaledVector(f3, -.4 - Math.random() * .6).add(new THREE.Vector3(0, 1.7 + Math.random() * 1.6 + sn3 * .9, 0)), .12 + Math.random() * .12 + sn3 * .07, .45, .4 + Math.random() * .25); // v102
                         }
                         if (Math.random() < .7) { // носовая волна
                             const sb = Math.random() < .5 ? -1 : 1;
                             const pb = t.pos.clone().addScaledVector(f3, 2.0 + Math.random() * .7).addScaledVector(r3, sb * (.3 + Math.random() * .7));
                             pb.y = wy + 0.1;
-                            spray(pb, f3.clone().multiplyScalar(.9 + Math.random() * .8).addScaledVector(r3, sb * (1 + Math.random())).add(new THREE.Vector3(0, .7 + Math.random() * .7, 0)), .28 + Math.random() * .18, .6, .4 + Math.random() * .2); // v99
+                            spray(pb, f3.clone().multiplyScalar(.9 + Math.random() * .8).addScaledVector(r3, sb * (1 + Math.random())).add(new THREE.Vector3(0, .7 + Math.random() * .7, 0)), .15 + Math.random() * .09, .42, .4 + Math.random() * .2); // v102
                         }
                     }
                 } else { // стоит в воде: изредка капли у бортов
@@ -529,7 +529,7 @@ function updateTracks(dt) {
                         const side3 = Math.random() < .5 ? -1 : 1;
                         const pp = t.pos.clone().addScaledVector(f3, -1.8 + Math.random() * 3.6).addScaledVector(r3, side3 * (hullHalf + .12));
                         pp.y = wy + 0.08;
-                        spray(pp, r3.clone().multiplyScalar(side3 * (1 + Math.random())).add(new THREE.Vector3(0, 1.5 + Math.random() * 1.2, 0)), .25 + Math.random() * .18, .6, .4 + Math.random() * .2); // v99
+                        spray(pp, r3.clone().multiplyScalar(side3 * (1 + Math.random())).add(new THREE.Vector3(0, 1.5 + Math.random() * 1.2, 0)), .13 + Math.random() * .09, .42, .4 + Math.random() * .2); // v102
                     }
                 }
             }

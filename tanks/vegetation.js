@@ -18,8 +18,8 @@ function vegRnd() {
     {
         let seed = 777; const trnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
         const palette = ['#2f6b2e', '#3d7d33', '#27703f', '#2e6630', '#3a7d3a', '#2b7040']; // v100: зелень холоднее и глубже — меньше желтизны на закате
-        for (let i = 0; i < 36; i++) { // v98: травинок меньше, но шире и выше — силуэт не съедается мип-фильтром на расстоянии
-            const x0 = 64 + (trnd() + trnd() - 1) * 54, bend = (trnd() - 0.5) * 36, hh = (74 + trnd() * 46) * (1 - Math.abs(x0 - 64) / 64 * 0.38), wdt = 3.4 + trnd() * 3.2; // v101: пучок гуще к центру и ниже к краям — силуэт конусный, не прямоугольный
+        for (let i = 0; i < 64; i++) { // v102: травинок вдвое больше — пучок густой
+            const x0 = 64 + (trnd() + trnd() - 1) * 54, bend = (trnd() - 0.5) * 30, hh = (46 + trnd() * 38) * (1 - Math.abs(x0 - 64) / 64 * 0.30), wdt = 1.9 + trnd() * 1.8; // v102: травинки ниже и тоньше — пучок густой, не длинные стебли
             tg.fillStyle = palette[i % palette.length];
             tg.beginPath();
             tg.moveTo(x0 - wdt, 128);
@@ -39,7 +39,7 @@ function vegRnd() {
         const pos = [], uv = [], col = [], idx = [];
         for (const ang3 of [0, Math.PI / 3, 2 * Math.PI / 3]) { // v98: три плашки звездой — пучок читается с любого угла
             const ax = Math.cos(ang3), az = Math.sin(ang3);
-            const base = pos.length / 3, w = 0.78, h = 0.50; // v98: шире и выше v97, но без прежних «колышков»
+            const base = pos.length / 3, w = 0.88, h = 0.40; // v102: пучок шире и ниже
             pos.push(-ax * w / 2, 0, -az * w / 2, ax * w / 2, 0, az * w / 2, ax * w / 2, h, az * w / 2, -ax * w / 2, h, -az * w / 2);
             uv.push(0, 0, 1, 0, 1, 1, 0, 1);
             col.push(0.62, 0.68, 0.50, 0.62, 0.68, 0.50, 1, 1, 1, 1, 1, 1); // v99: корни лишь чуть темнее вершин (вершинный цвет)
@@ -55,7 +55,7 @@ function vegRnd() {
     const bladeMat = new THREE.MeshStandardMaterial({ map: tuftTex, alphaTest: 0.36, side: THREE.DoubleSide, vertexColors: true, roughness: 1.0, metalness: 0, envMapIntensity: 0.2 }); // v101: alphaTest выше — в мип-дали плашка не заливается сплошной коробкой
     applyAerialPerspective(bladeMat);
 
-    const COUNT = 6400; // v97: гуще
+    const COUNT = 9000; // v102: гуще — редкие точки по полю убраны плотностью
     const grass = new THREE.InstancedMesh(bladeGeo, bladeMat, COUNT);
     const m4 = new THREE.Matrix4();
     const q = new THREE.Quaternion();
@@ -75,8 +75,8 @@ function vegRnd() {
         const y = getGroundY(x, z);
         e.set((vegRnd() - 0.5) * 0.35, vegRnd() * Math.PI, (vegRnd() - 0.5) * 0.35);
         q.setFromEuler(e);
-        const s = 0.62 + vegRnd() * 0.52; // v99: чуть мельче v98 — даль не лепится тёмными комками
-        sc.set(s, s * (0.8 + vegRnd() * 0.4), s);
+        const s = 0.55 + vegRnd() * 0.5; // v102
+        sc.set(s, s * (0.7 + vegRnd() * 0.4), s); // v102: ниже прежнего
         pv.set(x, y - 0.03, z);
         m4.compose(pv, q, sc);
         grass.setMatrixAt(placed, m4);
@@ -165,6 +165,31 @@ function vegRnd() {
         colliders.push(g);
         obstacles.push({ x, z, hw: 0.9, hd: 0.9, h: y0 + 5.4 * scaleAll, mesh: g });
     });
+}
+
+{ // v102: дальний лес за забором — тёмные силуэты елей в дымке (чистый вид: за границей арены, коллизий нет)
+    const forestMat = new THREE.MeshBasicMaterial({ color: 0x2f4038 }); // плоский тёмный силуэт; туман сцены красит по расстоянию сам
+    const coneGeo = new THREE.ConeGeometry(1, 1, 7); coneGeo.translate(0, 0.5, 0);
+    const trunkGeo = new THREE.CylinderGeometry(0.06, 0.09, 1, 5); trunkGeo.translate(0, 0.5, 0);
+    const FC = 170;
+    const cones = new THREE.InstancedMesh(coneGeo, forestMat, FC);
+    const trunks = new THREE.InstancedMesh(trunkGeo, forestMat, FC);
+    const fm4 = new THREE.Matrix4(), fq = new THREE.Quaternion(), fe = new THREE.Euler(), fsc = new THREE.Vector3(), fpv = new THREE.Vector3();
+    for (let i = 0; i < FC; i++) {
+        const side = Math.floor(vegRnd() * 4);
+        const along = (vegRnd() * 2 - 1) * 125;
+        const out = 100 + vegRnd() * 42; // за забором: арена ±90, стена на ±91
+        let fx, fz;
+        if (side === 0) { fx = along; fz = -out; } else if (side === 1) { fx = along; fz = out; }
+        else if (side === 2) { fx = -out; fz = along; } else { fx = out; fz = along; }
+        const fh = 6.5 + vegRnd() * 5.5, fr = 1.7 + vegRnd() * 1.6;
+        const fy = getGroundY(fx, fz) - 0.4;
+        fe.set(0, vegRnd() * Math.PI, 0); fq.setFromEuler(fe);
+        fsc.set(fr, fh, fr); fpv.set(fx, fy + fh * 0.16, fz); fm4.compose(fpv, fq, fsc); cones.setMatrixAt(i, fm4);
+        fsc.set(fr, fh * 0.22, fr); fpv.set(fx, fy, fz); fm4.compose(fpv, fq, fsc); trunks.setMatrixAt(i, fm4);
+    }
+    cones.instanceMatrix.needsUpdate = true; trunks.instanceMatrix.needsUpdate = true;
+    scene.add(cones); scene.add(trunks);
 }
 
 // --- Облака и свечение солнца ---
