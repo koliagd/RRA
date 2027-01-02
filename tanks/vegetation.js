@@ -34,7 +34,7 @@ function vegRnd() {
         shade.addColorStop(1, 'rgba(18, 26, 10, 0)');
         tg.fillStyle = shade; tg.fillRect(0, 0, 128, 128);
     }
-    const tuftTex = new THREE.CanvasTexture(tuftCanvas); tuftTex.encoding = THREE.sRGBEncoding;
+    const tuftTex = new THREE.CanvasTexture(tuftCanvas); tuftTex.encoding = THREE.sRGBEncoding; tuftTex.generateMipmaps = true; tuftTex.minFilter = THREE.LinearMipmapLinearFilter; // v103
     const bladeGeo = (() => {
         const pos = [], uv = [], col = [], idx = [];
         for (const ang3 of [0, Math.PI / 3, 2 * Math.PI / 3]) { // v98: три плашки звездой — пучок читается с любого угла

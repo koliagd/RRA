@@ -44,8 +44,8 @@ function fsMaterial(uniforms, fragmentShader) {
 
 const brightMat = fsMaterial({
     tInput: { value: null },
-    uThreshold: { value: HDR_OK ? 1.75 : 1.0 }, // v100: порог выше — блики земли/воды блум не берут, только огонь и солнце
-    uKnee: { value: HDR_OK ? 0.35 : 0.22 }
+    uThreshold: { value: HDR_OK ? 2.0 : 1.0 }, // v103: порог ещё выше — светятся только огонь, выстрелы и солнце
+    uKnee: { value: HDR_OK ? 0.25 : 0.22 } // v103: переход уже — полублики не подсвечиваются
 }, `
     uniform sampler2D tInput;
     uniform float uThreshold;
