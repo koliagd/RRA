@@ -3,12 +3,11 @@
 let shells = [], particles = [];
 const shellGeo = new THREE.SphereGeometry(0.2, 8, 8);
 const shellMat = new THREE.MeshStandardMaterial({ color: 0xff9f1a, emissive: 0xff6b6b, emissiveIntensity: 2.6, roughness: 0.2 });
-const partGeo = new THREE.BoxGeometry(0.25, 0.25, 0.25);
 
 function spawnParticles(pos, col, n, spd) {
-    const m = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.45, roughness: 0.85 });
+    const m = new THREE.SpriteMaterial({ map: glowTex, color: col, transparent: true, depthWrite: false }); // v90: круглые мягкие искры вместо кубиков
     for (let i = 0; i < n; i++) {
-        const mesh = new THREE.Mesh(partGeo, m); mesh.position.copy(pos); scene.add(mesh);
+        const mesh = new THREE.Sprite(m); mesh.scale.setScalar(0.5); mesh.position.copy(pos); scene.add(mesh);
         particles.push({ mesh, vel: new THREE.Vector3((Math.random()-.5)*spd*2, Math.random()*spd+2, (Math.random()-.5)*spd*2), life: 0.45 + Math.random()*0.4 });
     }
 }
@@ -161,7 +160,7 @@ function spawnMuzzleFlash(pos, dir) {
 }
 const shockwaves = [];
 const shockGeo = new THREE.RingGeometry(0.82, 1, 48); shockGeo.rotateX(-Math.PI / 2);
-const dirtMat = new THREE.MeshStandardMaterial({ color: 0x5d4a33, roughness: 1 });
+const dirtSpriteMat = new THREE.SpriteMaterial({ map: glowTex, color: 0x6e5a41, transparent: true, opacity: 0.92, depthWrite: false }); // v90: комья земли — мягкие спрайты
 function spawnShockwave(pos, power) { // ударная волна по земле: световое кольцо + пылевое следом
     const gy = Math.max(0.15, Math.min(pos.y * 0.5, 0.9));
     const mk = (color, opacity, additive, speed, maxR) => {
@@ -222,8 +221,8 @@ function spawnExplosion(pos, power) {
     spawnParticles(base, 0xffd27a, Math.round(10 * power), 9); // раскалённые осколки
     spawnParticles(base, 0x6e6152, Math.round(6 * power), 6); // комья земли
     for (let i = 0; i < Math.round(12 * power); i++) { // фонтан грязи: крупные комья строго вверх
-        const mesh = new THREE.Mesh(partGeo, dirtMat);
-        mesh.position.copy(base); mesh.scale.setScalar(1.2 + Math.random());
+        const mesh = new THREE.Sprite(dirtSpriteMat);
+        mesh.position.copy(base); mesh.scale.setScalar(0.5 + Math.random() * 0.4); // v90: комья спрайтами, не кубиками
         scene.add(mesh);
         particles.push({ mesh, vel: new THREE.Vector3((Math.random() - 0.5) * 6, (6 + Math.random() * 7) * (0.8 + power * 0.3), (Math.random() - 0.5) * 6), life: .7 + Math.random() * .5 });
     }

@@ -159,9 +159,9 @@ scene.add(ambLight);
 const dirLight = new THREE.DirectionalLight(0xffb36b, 1.15); // низкое закатное солнце: тёплый свет, длинные тени
 dirLight.position.copy(sunDir).multiplyScalar(115);
 dirLight.castShadow = true;
-dirLight.shadow.mapSize.set(2048, 2048);
+dirLight.shadow.mapSize.set((window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ? 2048 : 4096, (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ? 2048 : 4096); // v90: десктоп-тени 4096 — резче длинные закатные тени; мобильные 2048
 // Теневая камера уже не растянута на всю арену (210 м), а следует за игроком
-// (см. updateShadowFollow): те же 2048px дают ~3 см/тексель у места боя
+// (см. updateShadowFollow): 4096px на десктопе дают ~3 см/тексель у места боя
 // вместо ~10 см — тени заметно резче, без роста стоимости.
 Object.assign(dirLight.shadow.camera, { near: 10, far: 280, left: -62, right: 62, top: 62, bottom: -62 });
 dirLight.shadow.bias = -0.0002;
